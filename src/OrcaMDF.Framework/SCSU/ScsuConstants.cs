@@ -80,7 +80,7 @@
 			0x2100, // Letterlike Symbols and Number Forms
 			0x3000  // CJK Symbols and punctuation
 		};
-		
+
 		// Dynamic window offsets, intitialize to default values
 		internal static readonly uint[] DynamicOffset =
 		{

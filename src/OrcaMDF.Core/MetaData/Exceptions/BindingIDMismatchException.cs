@@ -9,7 +9,7 @@ namespace OrcaMDF.Core.MetaData.Exceptions
 		public string MismatchedDatabaseFile { get; private set; }
 
 		public BindingIDMismatchException(string mismatchedDatabaseFile, Guid bindingID, Guid mismatchedBindingID) :
-			base (string.Format("Database file {0} has a BindingID of {1} which does not match the sets BindingID of {2}", mismatchedDatabaseFile, bindingID, mismatchedBindingID))
+			base(string.Format("Database file {0} has a BindingID of {1} which does not match the sets BindingID of {2}", mismatchedDatabaseFile, bindingID, mismatchedBindingID))
 		{
 			MismatchedDatabaseFile = mismatchedDatabaseFile;
 			BindingID = bindingID;

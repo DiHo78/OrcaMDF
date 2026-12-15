@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_Index";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("ObjectID", "int"),
+			{
+				new DataColumn("ObjectID", "int"),
 				new DataColumn("Name", "sysname", true),
 				new DataColumn("IndexID", "int"),
 				new DataColumn("Type", "tinyint"),
@@ -29,7 +29,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("AllowPageLocks", "bit", true),
 				new DataColumn("HasFilter", "bit", true),
 				new DataColumn("FilterDefinition", "nvarchar", true)
-		    });
+			});
 
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
 		public string Name { get { return Field<string>("Name"); } private set { this["Name"] = value; } }
@@ -65,27 +65,27 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysidxstats
 					.Where(i => (i.status & 1) != 0)
 					.Select(i => new Index
-			       		{
-			       			ObjectID = i.id,
-			       			Name = i.name,
-			       			IndexID = i.indid,
-			       			Type = i.type,
-			       			TypeDesc = db.BaseTables.syspalvalues
-			       				.Where(n => n.@class == "IDXT" && n.value == i.type)
-			       				.Select(n => n.name)
-			       				.Single(),
-			       			DataSpaceID = i.dataspace,
-			       			FillFactor = i.fillfact,
-			       			IsUnique = Convert.ToBoolean(i.status & 0x8),
-			       			IsPrimaryKey = Convert.ToBoolean(i.status & 0x20),
-			       			IsUniqueConstraint = Convert.ToBoolean(i.status & 0x40),
-			       			IsPadded = Convert.ToBoolean(i.status & 0x10),
-			       			IsDisabled = Convert.ToBoolean(i.status & 0x80),
-			       			IsHypothetical = Convert.ToBoolean(i.status & 0x100),
-			       			AllowRowLocks = Convert.ToBoolean(1 - (i.status & 512) / 512),
-			       			AllowPageLocks = Convert.ToBoolean(1 - (i.status & 1024) / 1024),
-			       			HasFilter = Convert.ToBoolean(i.status & 0x20000)
-			       		})
+					{
+						ObjectID = i.id,
+						Name = i.name,
+						IndexID = i.indid,
+						Type = i.type,
+						TypeDesc = db.BaseTables.syspalvalues
+								   .Where(n => n.@class == "IDXT" && n.value == i.type)
+								   .Select(n => n.name)
+								   .Single(),
+						DataSpaceID = i.dataspace,
+						FillFactor = i.fillfact,
+						IsUnique = Convert.ToBoolean(i.status & 0x8),
+						IsPrimaryKey = Convert.ToBoolean(i.status & 0x20),
+						IsUniqueConstraint = Convert.ToBoolean(i.status & 0x40),
+						IsPadded = Convert.ToBoolean(i.status & 0x10),
+						IsDisabled = Convert.ToBoolean(i.status & 0x80),
+						IsHypothetical = Convert.ToBoolean(i.status & 0x100),
+						AllowRowLocks = Convert.ToBoolean(1 - (i.status & 512) / 512),
+						AllowPageLocks = Convert.ToBoolean(1 - (i.status & 1024) / 1024),
+						HasFilter = Convert.ToBoolean(i.status & 0x20000)
+					})
 					.ToList();
 			}
 

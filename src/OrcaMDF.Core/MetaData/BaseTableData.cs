@@ -19,13 +19,13 @@ namespace OrcaMDF.Core.MetaData
 		internal IList<sysrowset> sysrowsets { get; private set; }
 		internal IList<sysrscol> sysrscols { get; private set; }
 		internal IList<syssingleobjref> syssingleobjrefs { get; private set; }
-		
+
 		private IList<sysidxstat> _sysidxstats;
 		internal IList<sysidxstat> sysidxstats
 		{
 			get { return _sysidxstats ?? (_sysidxstats = scanner.ScanTable<sysidxstat>("sysidxstats").ToList()); }
 		}
-		
+
 		private IList<syspalvalue> _syspalvalues;
 		internal IList<syspalvalue> syspalvalues
 		{
@@ -54,7 +54,7 @@ namespace OrcaMDF.Core.MetaData
 		internal IList<sysowner> sysowners
 		{
 			get { return _sysowners ?? (_sysowners = scanner.ScanTable<sysowner>("sysowners").ToList()); }
-		}  
+		}
 
 		internal BaseTableData(Database db)
 		{
@@ -122,7 +122,7 @@ namespace OrcaMDF.Core.MetaData
 					.Single()
 					.pgfirst
 			);
-			
+
 			sysscalartypes = scanner.ScanLinkedDataPages<sysscalartype>(pageLoc, CompressionContext.NoCompression).ToList();
 		}
 
@@ -167,9 +167,9 @@ namespace OrcaMDF.Core.MetaData
 			// Using a fixed allocation unit ID, we can look up the hobt AU and scan it
 			var pageLoc = new PagePointer(
 				sysallocunits
-			        .Where(x => x.auid == FixedSystemObjectAllocationUnits.sysrowsets)
-			        .Single()
-			        .pgfirst
+					.Where(x => x.auid == FixedSystemObjectAllocationUnits.sysrowsets)
+					.Single()
+					.pgfirst
 			);
 
 			sysrowsets = scanner.ScanLinkedDataPages<sysrowset>(pageLoc, CompressionContext.NoCompression).ToList();

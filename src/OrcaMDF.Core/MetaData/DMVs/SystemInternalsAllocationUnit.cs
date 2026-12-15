@@ -9,8 +9,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_SystemInternalsAllocationUnit";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("AllocationUnitID", "bigint"),
+			{
+				new DataColumn("AllocationUnitID", "bigint"),
 				new DataColumn("Type", "tinyint"),
 				new DataColumn("TypeDesc", "nvarchar", true),
 				new DataColumn("ContainerID", "bigint"),
@@ -21,7 +21,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("FirstPage", "binary(6)"),
 				new DataColumn("RootPage", "binary(6)"),
 				new DataColumn("FirstIamPage", "binary(6)")
-		    });
+			});
 
 		public long AllocationUnitID { get { return Field<long>("AllocationUnitID"); } private set { this["AllocationUnitID"] = value; } }
 		public byte Type { get { return Field<byte>("Type"); } private set { this["Type"] = value; } }
@@ -49,19 +49,19 @@ namespace OrcaMDF.Core.MetaData.DMVs
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysallocunits
 					.Select(au => new SystemInternalsAllocationUnit
-						{
-							AllocationUnitID = au.auid,
-							Type = au.type,
-							TypeDesc = db.BaseTables.syspalvalues
+					{
+						AllocationUnitID = au.auid,
+						Type = au.type,
+						TypeDesc = db.BaseTables.syspalvalues
 								.Where(ip => ip.@class == "AUTY" && ip.value == au.type)
 								.Select(n => n.name)
 								.Single(),
-							ContainerID = au.ownerid,
-							FilegroupID = au.fgid,
-							FirstPage = new PagePointer(au.pgfirst),
-							RootPage = new PagePointer(au.pgroot),
-							FirstIamPage = new PagePointer(au.pgfirstiam)
-						})
+						ContainerID = au.ownerid,
+						FilegroupID = au.fgid,
+						FirstPage = new PagePointer(au.pgfirst),
+						RootPage = new PagePointer(au.pgroot),
+						FirstIamPage = new PagePointer(au.pgfirstiam)
+					})
 					.ToList();
 			}
 

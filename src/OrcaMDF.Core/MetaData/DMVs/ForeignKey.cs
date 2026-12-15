@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_ForeignKey";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("Name", "sysname"),
+			{
+				new DataColumn("Name", "sysname"),
 				new DataColumn("ObjectID", "int"),
 				new DataColumn("PrincipalID", "int", true),
 				new DataColumn("SchemaID", "int"),
@@ -33,7 +33,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("UpdateReferentialAction", "tinyint", true),
 				new DataColumn("UpdateReferentialActionDesc", "nvarchar", true),
 				new DataColumn("IsSystemNamed", "bit")
-		    });
+			});
 
 		public string Name { get { return Field<string>("Name"); } private set { this["Name"] = value; } }
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
@@ -73,42 +73,42 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				db.ObjectCache[CACHE_KEY] = db.Dmvs.ObjectsDollar
 					.Where(o => o.Type == "F")
 					.Select(o => new ForeignKey
-						{
-							Name = o.Name,
-							ObjectID = o.ObjectID,
-							PrincipalID = o.PrincipalID,
-							SchemaID = o.SchemaID,
-							ParentObjectID = o.ParentObjectID,
-							Type = o.Type,
-							TypeDesc = o.TypeDesc,
-							CreateDate = o.CreateDate,
-							ModifyDate = o.ModifyDate,
-							IsMSShipped = o.IsMSShipped,
-							IsPublished = o.IsPublished,
-							IsSchemaPublished = o.IsSchemaPublished,
-							ReferencedObjectID = db.BaseTables.syssingleobjrefs
+					{
+						Name = o.Name,
+						ObjectID = o.ObjectID,
+						PrincipalID = o.PrincipalID,
+						SchemaID = o.SchemaID,
+						ParentObjectID = o.ParentObjectID,
+						Type = o.Type,
+						TypeDesc = o.TypeDesc,
+						CreateDate = o.CreateDate,
+						ModifyDate = o.ModifyDate,
+						IsMSShipped = o.IsMSShipped,
+						IsPublished = o.IsPublished,
+						IsSchemaPublished = o.IsSchemaPublished,
+						ReferencedObjectID = db.BaseTables.syssingleobjrefs
 								.Where(f => f.depid == o.ObjectID && f.@class == 27 && f.depsubid == 0)
 								.Select(f => f.indepid)
 								.Single(),
-							KeyIndexID = db.BaseTables.syssingleobjrefs
+						KeyIndexID = db.BaseTables.syssingleobjrefs
 								.Where(f => f.depid == o.ObjectID && f.@class == 27 && f.depsubid == 0)
 								.Select(f => f.indepsubid)
 								.Single(),
-							IsDisabled = o.IsDisabled,
-							IsNotForReplication = o.IsNotForReplication,
-							IsNotTrusted = o.IsNotTrusted,
-							DeleteReferentialAction = o.DeleteReferentialAction,
-							DeleteReferentialActionDesc = db.BaseTables.syspalvalues
+						IsDisabled = o.IsDisabled,
+						IsNotForReplication = o.IsNotForReplication,
+						IsNotTrusted = o.IsNotTrusted,
+						DeleteReferentialAction = o.DeleteReferentialAction,
+						DeleteReferentialActionDesc = db.BaseTables.syspalvalues
 								.Where(d => d.@class == "FKRA" && d.value == o.DeleteReferentialAction)
 								.Select(d => d.name)
 								.Single(),
-							UpdateReferentialAction = o.UpdateReferentialAction,
-							UpdateReferentialActionDesc = db.BaseTables.syspalvalues
+						UpdateReferentialAction = o.UpdateReferentialAction,
+						UpdateReferentialActionDesc = db.BaseTables.syspalvalues
 								.Where(u => u.@class == "FKRA" && u.value == o.UpdateReferentialAction)
 								.Select(u => u.name)
 								.Single(),
-							IsSystemNamed = o.IsSystemNamed
-						})
+						IsSystemNamed = o.IsSystemNamed
+					})
 					.ToList();
 			}
 

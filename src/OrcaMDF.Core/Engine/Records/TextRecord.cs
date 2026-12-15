@@ -17,10 +17,10 @@ namespace OrcaMDF.Core.Engine.Records
 			: base(page)
 		{
 			short offset = 0;
-			
+
 			// Parse status bits, even though we currently ignore their values.
 			// Only one I can currently imagine being relevant is HasVersioningInformation.
-			parseStatusBitsA(new BitArray(new [] { bytes[offset++] }));
+			parseStatusBitsA(new BitArray(new[] { bytes[offset++] }));
 			parseStatusBitsB(bytes[offset++]);
 
 			// Read the fixed length portion
@@ -54,7 +54,7 @@ namespace OrcaMDF.Core.Engine.Records
 			BlobID = BitConverter.ToInt64(FixedLengthData, 0);
 			short type = BitConverter.ToInt16(FixedLengthData, 8);
 
-			if(Enum.IsDefined(typeof(LobStructureType), type))
+			if (Enum.IsDefined(typeof(LobStructureType), type))
 				LobType = (LobStructureType)type;
 			else
 				throw new ArgumentException("Invalid LOB record type encountered: " + type);

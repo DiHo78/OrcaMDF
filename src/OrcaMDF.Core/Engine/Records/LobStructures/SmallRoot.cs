@@ -23,9 +23,9 @@ namespace OrcaMDF.Core.Engine.Records.LobStructures
 			: base(database)
 		{
 			short type = BitConverter.ToInt16(bytes, 8);
-			if(type != (short)LobStructureType.SMALL_ROOT)
+			if (type != (short)LobStructureType.SMALL_ROOT)
 				throw new ArgumentException("Invalid byte structure. Expected SMALL_ROOT, found " + type);
-			
+
 			BlobID = BitConverter.ToInt64(bytes, 0);
 			Length = BitConverter.ToInt16(bytes, 10);
 			data = bytes.Skip(16).Take(Length).ToArray();

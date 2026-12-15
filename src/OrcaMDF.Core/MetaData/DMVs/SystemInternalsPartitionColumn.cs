@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_SystemInternalsPartitionColumn";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("PartitionID", "bigint"),
+			{
+				new DataColumn("PartitionID", "bigint"),
 				new DataColumn("PartitionColumnID", "int"),
 				new DataColumn("ModifiedCount", "bigint"),
 				new DataColumn("MaxInrowLength", "smallint", true),
@@ -37,7 +37,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("IsAntiMatter", "bit", true),
 				new DataColumn("PartitionColumnGuid", "uniqueidentifier", true),
 				new DataColumn("IsSparse", "bit", true)
-		    });
+			});
 
 		public long PartitionID { get { return Field<long>("PartitionID"); } private set { this["PartitionID"] = value; } }
 		public int PartitionColumnID { get { return Field<int>("PartitionColumnID"); } private set { this["PartitionColumnID"] = value; } }
@@ -73,41 +73,41 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		{
 			return new SystemInternalsPartitionColumn();
 		}
-		
+
 		internal static IEnumerable<SystemInternalsPartitionColumn> GetDmvData(Database db)
 		{
 			if (!db.ObjectCache.ContainsKey(CACHE_KEY))
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysrscols
-					.Select(c => new {c, ti = new SysrscolTIParser(c.ti)})
+					.Select(c => new { c, ti = new SysrscolTIParser(c.ti) })
 					.Select(x => new SystemInternalsPartitionColumn
-					    {
-					        PartitionID = x.c.rsid,
-					        PartitionColumnID = x.c.rscolid,
-					        ModifiedCount = x.c.rcmodified,
-					        KeyOrdinal = x.c.ordkey,
-					        SystemTypeID = x.ti.TypeID,
-					        MaxLength = x.ti.MaxLength,
-					        Precision = x.ti.Precision,
-					        Scale = x.ti.Scale,
-					        MaxInrowLength = x.c.maxinrowlen == 0 ? x.ti.MaxLength : x.c.maxinrowlen,
-					        LeafOffset = BitConverter.ToInt16(BitConverter.GetBytes(x.c.offset & 0xFFFF), 0),
-					        IsReplicated = Convert.ToBoolean(x.c.status & 1),
-					        IsLoggedForReplication = Convert.ToBoolean(x.c.status & 4),
-					        IsDropped = Convert.ToBoolean(x.c.status & 2),
-					        IsFilestream = Convert.ToBoolean(x.c.status & 32),
-					        IsNullable = Convert.ToBoolean(1 - (x.c.status & 128) / 128),
-					        IsDescendingKey = Convert.ToBoolean(x.c.status & 8),
-					        IsUniqueifier = Convert.ToBoolean(x.c.status & 16),
-					        LeafBitPosition = Convert.ToByte(x.c.bitpos & 0xFF),
-					        InternalBitPosition = Convert.ToByte(x.c.bitpos / 0x100),
-					        IsSparse = Convert.ToBoolean(x.c.status & 0x100),
-					        IsAntiMatter = Convert.ToBoolean(x.c.status & 64),
-					        InternalOffset = BitConverter.ToInt16(BitConverter.GetBytes((x.c.status & 0xFFFF0000) >> 16), 0),
-					        PartitionColumnGuid = x.c.colguid != null ? (Guid?)(new Guid(x.c.colguid)) : null,
-					        InternalNullBit = BitConverter.ToInt16(BitConverter.GetBytes((x.c.nullbit & 0xFFFF0000) >> 16), 0),
-					        LeafNullBit = BitConverter.ToInt16(BitConverter.GetBytes(x.c.nullbit & 0xFFFF), 0)
-					    })
+					{
+						PartitionID = x.c.rsid,
+						PartitionColumnID = x.c.rscolid,
+						ModifiedCount = x.c.rcmodified,
+						KeyOrdinal = x.c.ordkey,
+						SystemTypeID = x.ti.TypeID,
+						MaxLength = x.ti.MaxLength,
+						Precision = x.ti.Precision,
+						Scale = x.ti.Scale,
+						MaxInrowLength = x.c.maxinrowlen == 0 ? x.ti.MaxLength : x.c.maxinrowlen,
+						LeafOffset = BitConverter.ToInt16(BitConverter.GetBytes(x.c.offset & 0xFFFF), 0),
+						IsReplicated = Convert.ToBoolean(x.c.status & 1),
+						IsLoggedForReplication = Convert.ToBoolean(x.c.status & 4),
+						IsDropped = Convert.ToBoolean(x.c.status & 2),
+						IsFilestream = Convert.ToBoolean(x.c.status & 32),
+						IsNullable = Convert.ToBoolean(1 - (x.c.status & 128) / 128),
+						IsDescendingKey = Convert.ToBoolean(x.c.status & 8),
+						IsUniqueifier = Convert.ToBoolean(x.c.status & 16),
+						LeafBitPosition = Convert.ToByte(x.c.bitpos & 0xFF),
+						InternalBitPosition = Convert.ToByte(x.c.bitpos / 0x100),
+						IsSparse = Convert.ToBoolean(x.c.status & 0x100),
+						IsAntiMatter = Convert.ToBoolean(x.c.status & 64),
+						InternalOffset = BitConverter.ToInt16(BitConverter.GetBytes((x.c.status & 0xFFFF0000) >> 16), 0),
+						PartitionColumnGuid = x.c.colguid != null ? (Guid?)(new Guid(x.c.colguid)) : null,
+						InternalNullBit = BitConverter.ToInt16(BitConverter.GetBytes((x.c.nullbit & 0xFFFF0000) >> 16), 0),
+						LeafNullBit = BitConverter.ToInt16(BitConverter.GetBytes(x.c.nullbit & 0xFFFF), 0)
+					})
 					.ToList();
 			}
 

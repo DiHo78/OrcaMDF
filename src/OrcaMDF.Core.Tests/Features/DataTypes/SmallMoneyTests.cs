@@ -25,7 +25,7 @@ namespace OrcaMDF.Core.Tests.Features.DataTypes
 			});
 		}
 
-		protected override void RunSetupQueries(SqlConnection conn, DatabaseVersion	version)
+		protected override void RunSetupQueries(SqlConnection conn, DatabaseVersion version)
 		{
 			RunQuery(@"
 				CREATE TABLE SmallMoneyTest (A smallmoney)

@@ -31,7 +31,7 @@ namespace OrcaMDF.Core.Engine.Pages
 			get { return RawBytes.Skip(96).ToArray(); }
 		}
 
-		public override string  ToString()
+		public override string ToString()
 		{
 			return "{" + Header.Type + " (" + Header.Pointer.FileID + ":" + Header.Pointer.PageID + ")}";
 		}

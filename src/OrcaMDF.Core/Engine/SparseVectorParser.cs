@@ -28,7 +28,7 @@ namespace OrcaMDF.Core.Engine
 			short columnIDSetOffset = 4;
 			short columnOffsetTableOffset = (short)(columnIDSetOffset + 2 * ColumnCount);
 			short columnDataOffset = (short)(columnOffsetTableOffset + 2 * ColumnCount);
-			for(int i=0; i<ColumnCount; i++)
+			for (int i = 0; i < ColumnCount; i++)
 			{
 				// Read ID, data offset and data from vector
 				short columnID = BitConverter.ToInt16(bytes, columnIDSetOffset);

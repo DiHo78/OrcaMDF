@@ -15,7 +15,7 @@ namespace OrcaMDF.Core.Engine
 			{
 				if (metaData == null)
 					metaData = Database.GetMetaData();
-				
+
 				return metaData;
 			}
 		}

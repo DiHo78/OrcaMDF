@@ -16,14 +16,14 @@ namespace OrcaMDF.Core.Engine.Records
 			short offset = 0;
 
 			// Parse status bits A
-			parseStatusBitsA(new BitArray(new [] { bytes[offset++] }));
+			parseStatusBitsA(new BitArray(new[] { bytes[offset++] }));
 
 			// TODO: Strategize this stuff to avoid ifs, switches & impersonation
-			if(Type == RecordType.ForwardingStub)
+			if (Type == RecordType.ForwardingStub)
 			{
 				// Forwarding stub only has one status byte. Remaining 8 bytes are for (PageID, FileID, Slot)
 				FixedLengthData = bytes.Skip(1).Take(8).ToArray();
-				
+
 				int pageID = BitConverter.ToInt32(bytes, 1);
 				short fileID = BitConverter.ToInt16(bytes, 5);
 				short slot = BitConverter.ToInt16(bytes, 7);
@@ -31,7 +31,7 @@ namespace OrcaMDF.Core.Engine.Records
 				var forwardPage = page.Database.GetPrimaryRecordPage(new PagePointer(fileID, pageID), CompressionContext.NoCompression);
 				byte[] forwardedRecordBytes = forwardPage.Records[slot].RawBytes;
 
-				parseStatusBitsA(new BitArray(new[] {forwardedRecordBytes[0]}));
+				parseStatusBitsA(new BitArray(new[] { forwardedRecordBytes[0] }));
 				bytes = forwardedRecordBytes;
 
 				// We'll impersonate the ForwardingStub record type that we originated from, this allows

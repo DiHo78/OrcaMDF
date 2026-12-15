@@ -3,14 +3,14 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class syssingleobjref : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("class", "tinyint"),
+			{
+				new DataColumn("class", "tinyint"),
 				new DataColumn("depid", "int"),
 				new DataColumn("depsubid", "int"),
 				new DataColumn("indepid", "int"),
 				new DataColumn("indepsubid", "int"),
 				new DataColumn("status", "int")
-		    });
+			});
 
 		public syssingleobjref() : base(schema)
 		{ }

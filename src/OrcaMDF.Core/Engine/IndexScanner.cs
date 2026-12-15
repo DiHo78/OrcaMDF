@@ -32,7 +32,7 @@ namespace OrcaMDF.Core.Engine
 				throw new UnknownIndexException(tableName, indexName);
 
 			// Depending on index type, scan accordingly
-			switch(index.Type)
+			switch (index.Type)
 			{
 				case IndexType.Heap:
 				case IndexType.Clustered:

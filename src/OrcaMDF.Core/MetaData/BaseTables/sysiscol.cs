@@ -3,15 +3,15 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class sysiscol : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("idmajor", "int"),
+			{
+				new DataColumn("idmajor", "int"),
 				new DataColumn("idminor", "int"),
 				new DataColumn("subid", "int"),
 				new DataColumn("status", "int"),
 				new DataColumn("intprop", "int"),
 				new DataColumn("tinyprop1", "tinyint"),
 				new DataColumn("tinyprop2", "tinyint")
-		    });
+			});
 
 		public sysiscol() : base(schema)
 		{ }

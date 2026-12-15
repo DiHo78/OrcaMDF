@@ -76,7 +76,7 @@ namespace OrcaMDF.Framework
 
 				int pageCount = (int)(file.Length / 8192);
 				int pageCountToCorrupt = (int)(pageCount * corruptionPercentage);
-				
+
 				IEnumerable<int> pageIDsToCorrupt = Enumerable
 					.Range(0, pageCount)
 					.OrderBy(x => rnd.Next())

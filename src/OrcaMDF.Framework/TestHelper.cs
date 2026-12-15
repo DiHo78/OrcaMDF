@@ -10,7 +10,7 @@ namespace OrcaMDF.Framework
 		{
 			var props = obj.GetType().GetProperties(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance);
 
-			foreach(var prop in props)
+			foreach (var prop in props)
 				prop.GetValue(obj, null);
 		}
 
@@ -19,7 +19,7 @@ namespace OrcaMDF.Framework
 			// Remove anything but valid hex characters
 			input = Regex.Replace(input, "[^0-9A-F]", "", RegexOptions.IgnoreCase);
 
-			if(input.Length % 2 != 0)
+			if (input.Length % 2 != 0)
 				throw new FormatException("input");
 
 			return Convert.FromHexString(input);

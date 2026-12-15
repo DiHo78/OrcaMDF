@@ -39,7 +39,7 @@ namespace OrcaMDF.Core.Engine.Pages
 
 			sb.AppendLine("BindingID: " + BindingID);
 			sb.AppendLine("FileID: " + FileID);
-			
+
 			return sb.ToString();
 		}
 	}

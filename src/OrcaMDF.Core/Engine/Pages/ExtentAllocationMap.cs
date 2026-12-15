@@ -21,7 +21,7 @@ namespace OrcaMDF.Core.Engine.Pages
 
 			foreach (byte b in bitmap)
 			{
-				var ba = new BitArray(new[] {b});
+				var ba = new BitArray(new[] { b });
 
 				for (int i = 0; i < 8; i++)
 					ExtentMap[index++] = ba[i];
@@ -31,7 +31,7 @@ namespace OrcaMDF.Core.Engine.Pages
 		public IEnumerable<ExtentPointer> GetAllocatedExtents()
 		{
 			int gamRangeStartPageID = (Header.Pointer.PageID / 511232) * 511232;
-			
+
 			for (int i = 0; i < ExtentMap.Length; i++)
 				if (ExtentMap[i])
 					yield return new ExtentPointer(new PagePointer(Header.Pointer.FileID, gamRangeStartPageID + i * 8));

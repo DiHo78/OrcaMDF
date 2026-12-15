@@ -65,7 +65,7 @@ namespace OrcaMDF.Core.MetaData
 
 			// Add columns as specified in sysiscols
 			var columnsList = new List<DataColumn>();
-			foreach(var col in idxColumns)
+			foreach (var col in idxColumns)
 			{
 				var sqlType = db.Dmvs.Types.Where(x => x.SystemTypeID == col.SystemTypeID).Single();
 
@@ -77,7 +77,7 @@ namespace OrcaMDF.Core.MetaData
 
 				columnsList.Add(dc);
 			}
-			
+
 			// Add remaining columns as specified in sysrscols
 			foreach (var col in partitionColumns)
 			{
@@ -159,7 +159,7 @@ namespace OrcaMDF.Core.MetaData
 			var clusteredIndex = db.Dmvs.Indexes
 				.Where(i => i.ObjectID == table.ObjectID && i.IndexID == 1)
 				.SingleOrDefault();
-			
+
 			// Get columns
 			var syscols = db.Dmvs.Columns
 				.Where(x => x.ObjectID == table.ObjectID);
@@ -170,13 +170,13 @@ namespace OrcaMDF.Core.MetaData
 			// If it's a non unique clustered index, add uniquifier column
 			if (clusteredIndex != null && !clusteredIndex.IsUnique)
 				columnsList.Add(DataColumn.Uniquifier);
-			
-			foreach(var col in syscols)
+
+			foreach (var col in syscols)
 			{
 				var sqlType = db.Dmvs.Types.Where(x => x.SystemTypeID == col.SystemTypeID && x.UserTypeID == x.SystemTypeID).Single();
 				DataColumn dc;
 
-				switch((SystemType)sqlType.SystemTypeID)
+				switch ((SystemType)sqlType.SystemTypeID)
 				{
 					case SystemType.Decimal:
 						dc = new DataColumn(col.Name, sqlType.Name + "(" + col.Precision + "," + col.Scale + ")");

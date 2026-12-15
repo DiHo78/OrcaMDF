@@ -49,7 +49,8 @@ namespace OrcaMDF.RawCore.Utilities.SQL2012
 
 		public static SQL2012Sysschobjs Row(dynamic obj)
 		{
-			return new SQL2012Sysschobjs {
+			return new SQL2012Sysschobjs
+			{
 				id = obj.id,
 				name = obj.name,
 				nsid = obj.nsid,

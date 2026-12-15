@@ -3,8 +3,8 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class syscolpar : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("id", "int"),
+			{
+				new DataColumn("id", "int"),
 				new DataColumn("number", "smallint"),
 				new DataColumn("colid", "int"),
 				new DataColumn("name", "sysname", true),
@@ -20,7 +20,7 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 				new DataColumn("dflt", "int"),
 				new DataColumn("chk", "int"),
 				new DataColumn("idtval", "varbinary", true)
-		    });
+			});
 
 		public syscolpar() : base(schema)
 		{ }

@@ -48,11 +48,11 @@ namespace OrcaMDF.Core.Engine.Pages
 			CreateVersion = BitConverter.ToInt16(bootRecord, 2);
 			Status = BitConverter.ToInt32(bootRecord, 32);
 			NextID = BitConverter.ToInt32(bootRecord, 36);
-			
+
 			// Truncate name at first 0x2020 char
 			DatabaseName = Encoding.Unicode.GetString(bootRecord, 48, 256);
-			if (DatabaseName.IndexOf('†') > 0)
-				DatabaseName = DatabaseName.Substring(0, DatabaseName.IndexOf('†'));
+			if (DatabaseName.IndexOf('ï¿½') > 0)
+				DatabaseName = DatabaseName.Substring(0, DatabaseName.IndexOf('ï¿½'));
 
 			DBID = BitConverter.ToInt16(bootRecord, 308);
 			MaxDBTimeStamp = BitConverter.ToInt64(bootRecord, 312);

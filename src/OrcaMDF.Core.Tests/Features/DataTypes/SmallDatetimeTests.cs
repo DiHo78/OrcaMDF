@@ -10,7 +10,7 @@ namespace OrcaMDF.Core.Tests.Features.DataTypes
 	public class SmallDatetimeTests : SqlServerSystemTestBase
 	{
 		[SqlServerTest]
-        public void SmallDatetimeTest(DatabaseVersion version)
+		public void SmallDatetimeTest(DatabaseVersion version)
 		{
 			RunDatabaseTest(version, db =>
 			{

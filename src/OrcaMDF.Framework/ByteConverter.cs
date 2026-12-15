@@ -41,7 +41,7 @@ namespace OrcaMDF.Framework
 						{
 							if (offset == Offset.Zero)
 								return *(short*)ptr;
-							
+
 							return (short)(-32768 + *(short*)ptr);
 						}
 					}
@@ -49,7 +49,7 @@ namespace OrcaMDF.Framework
 					{
 						if (offset == Offset.Zero)
 							return (short)(input[index] << 8);
-						
+
 						return (short)(-32768 + (short)(input[index] << 8 | input[index + 1]));
 					}
 			}

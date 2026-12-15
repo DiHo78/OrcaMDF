@@ -65,7 +65,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 			{
 				// What's the long-data column index?
 				int longIndex = 0;
-				for (int i=0; i<index; i++)
+				for (int i = 0; i < index; i++)
 					if (columnValueIndicators[i] == CompressedRecordColumnCDIndicator.LongData)
 						longIndex++;
 
@@ -114,7 +114,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 				short recordPointer = shortDataRegionClusterPointers[clusterIndex];
 
 				// Traverse columns within the cluster until we reach the desired index
-				for (int i=clusterIndex*30; i<index; i++)
+				for (int i = clusterIndex * 30; i < index; i++)
 					if (columnValueIndicators[i] != CompressedRecordColumnCDIndicator.LongData)
 						recordPointer += getLengthFromColumnIndicator(columnValueIndicators[i]);
 
@@ -129,7 +129,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 		/// </summary>
 		private byte getLengthFromColumnIndicator(CompressedRecordColumnCDIndicator indicator)
 		{
-			switch(indicator)
+			switch (indicator)
 			{
 				case CompressedRecordColumnCDIndicator.ZeroByte:
 					return 0;
@@ -178,7 +178,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 			// If the high order bit of the first byte is set, numColumns is a two-byte value,
 			// otherwise it's a one-byte value.
 			byte firstByte = record[recordPointer];
-			if((firstByte & 0x80) > 0)
+			if ((firstByte & 0x80) > 0)
 			{
 				NumberOfColumns = BitConverter.ToInt16(record, 1);
 				recordPointer += 2;
@@ -189,12 +189,12 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 			// Next up we have 4 bits per column in the record. Loop all columns, alternating between reading
 			// the first 4 bits, then the last 4 bits.
 			columnValueIndicators = new CompressedRecordColumnCDIndicator[NumberOfColumns];
-			for(int i=0; i<NumberOfColumns; i++)
+			for (int i = 0; i < NumberOfColumns; i++)
 				columnValueIndicators[i] = (CompressedRecordColumnCDIndicator)(i % 2 == 0 ? record[recordPointer] & 0xF : ((record[recordPointer++] & 0xF0) >> 4));
 
 			// Make sure to increase recordPointer if we end up reading the first 4 bits as the last
 			// column, and thus need to pad up to nearest byte.
-			if(NumberOfColumns % 2 == 1)
+			if (NumberOfColumns % 2 == 1)
 				recordPointer++;
 		}
 
@@ -204,7 +204,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 			int numClusters = (NumberOfColumns - 1) / 30;
 
 			// If there's less than 30 columns, no cluster lengths are stored
-			if(numClusters == 0)
+			if (numClusters == 0)
 			{
 				shortDataRegionClusterPointers = new short[1];
 				shortDataRegionClusterPointers[0] = recordPointer;
@@ -237,7 +237,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 
 		private void parseLongDataRegion(ref short recordPointer)
 		{
-			if(!containsLongDataRegion)
+			if (!containsLongDataRegion)
 				return;
 
 			// Read header
@@ -253,7 +253,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 
 			// Read offset entries
 			short[] offsetEntries = new short[numEntries];
-			for (int i=0; i<numEntries; i++)
+			for (int i = 0; i < numEntries; i++)
 			{
 				offsetEntries[i] = BitConverter.ToInt16(record, recordPointer);
 				recordPointer += 2;
@@ -267,7 +267,7 @@ namespace OrcaMDF.Core.Engine.Records.Compression
 			recordPointer += (short)numClusters;
 
 			// For each long data column, calculate its starting index and length
-			for (int i=0; i<numEntries; i++)
+			for (int i = 0; i < numEntries; i++)
 			{
 				longDataColumnPointers[i] = recordPointer;
 				longDataColumnLengths[i] = (short)(offsetEntries[i] - (i > 0 ? offsetEntries[i - 1] : (short)0));

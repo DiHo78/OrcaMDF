@@ -125,7 +125,7 @@ namespace OrcaMDF.Core.Tests.Features.SparseColumns
 						INSERT INTO DifferingRecordFormats VALUES (5), (6)
 						ALTER TABLE DifferingRecordFormats ADD B int NULL
 						UPDATE DifferingRecordFormats SET B = 2 WHERE A = 5", conn);
-			
+
 			// Scanning of records with no sparse vector
 			RunQuery(@"	CREATE TABLE ScanRecordWithoutSparseVector
 						(

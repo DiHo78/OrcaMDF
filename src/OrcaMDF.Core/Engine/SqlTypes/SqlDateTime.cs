@@ -4,7 +4,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 {
 	public class SqlDateTime : SqlTypeBase
 	{
-		private const double CLOCK_TICK_MS = 10d/3d;
+		private const double CLOCK_TICK_MS = 10d / 3d;
 
 		public SqlDateTime(CompressionContext compression)
 			: base(compression)
