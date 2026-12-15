@@ -1,0 +1,174 @@
+using OrcaMDF.RawCore;
+using OrcaMDF.RawCore.Records;
+using OrcaMDF.RawCore.Types;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace OrcaMDF.Read
+{
+	/// <summary>
+	/// Reads the user tables and their columns from the system base tables.
+	/// </summary>
+	internal static class Catalog
+	{
+		private const byte InRowData = 1;
+
+		// The allocation unit of sys.sysrowsets is fixed: object id 5, index id 0.
+		private const long SysRowsetsAllocationUnitID = 5L << 16;
+
+		private const int SysSchObjsID = 34;
+		private const int SysColParsID = 41;
+		private const int SysRsColsID = 3;
+
+		// The leading columns of the base tables, in their physical order. Only these are read.
+		private static readonly IRawType[] sysallocunits = {
+			RawType.BigInt("auid"),
+			RawType.TinyInt("type"),
+			RawType.BigInt("ownerid"),
+			RawType.Int("status"),
+			RawType.SmallInt("fgid"),
+			RawType.Binary("pgfirst", 6),
+			RawType.Binary("pgroot", 6),
+			RawType.Binary("pgfirstiam", 6)
+		};
+
+		private static readonly IRawType[] sysrowsets = {
+			RawType.BigInt("rowsetid"),
+			RawType.TinyInt("ownertype"),
+			RawType.Int("idmajor"),
+			RawType.Int("idminor")
+		};
+
+		private static readonly IRawType[] sysschobjs = {
+			RawType.Int("id"),
+			RawType.Sysname("name"),
+			RawType.Int("nsid"),
+			RawType.TinyInt("nsclass"),
+			RawType.Int("status"),
+			RawType.Char("type", 2)
+		};
+
+		private static readonly IRawType[] syscolpars = {
+			RawType.Int("id"),
+			RawType.SmallInt("number"),
+			RawType.Int("colid"),
+			RawType.Sysname("name"),
+			RawType.TinyInt("xtype"),
+			RawType.Int("utype"),
+			RawType.SmallInt("length"),
+			RawType.TinyInt("prec"),
+			RawType.TinyInt("scale"),
+			RawType.Int("collationid"),
+			RawType.Int("status")
+		};
+
+		private static readonly IRawType[] sysrscols = {
+			RawType.BigInt("rsid"),
+			RawType.Int("rscolid"),
+			RawType.Int("hbcolid"),
+			RawType.BigInt("rcmodified"),
+			RawType.Int("ti"),
+			RawType.Int("cid"),
+			RawType.SmallInt("ordkey"),
+			RawType.SmallInt("maxinrowlen"),
+			RawType.Int("status"),
+			RawType.Int("offset"),
+			RawType.Int("nullbit"),
+			RawType.SmallInt("bitpos")
+		};
+
+		public static IReadOnlyList<TableInfo> ReadTables(Pages pages)
+		{
+			var boot = new RawBootPage(pages.Get(new PagePointer(1, 9)));
+
+			var allocUnits = Rows(pages.Linked(new PagePointer(boot.FirstSysIndexesFileID, boot.FirstSysIndexesPageID)), sysallocunits);
+			var rowsets = Rows(DataPages(pages, allocUnits.Single(x => (long)x["auid"] == SysRowsetsAllocationUnitID)), sysrowsets);
+
+			// The in-row allocation unit of each rowset (partition).
+			var inRowAllocUnits = allocUnits
+				.Where(x => (byte)x["type"] == InRowData)
+				.GroupBy(x => (long)x["ownerid"])
+				.ToDictionary(x => x.Key, x => x.First());
+
+			Dictionary<string, object> inRowAllocUnit(int objectID, int indexID)
+			{
+				var rowset = rowsets.Single(x => (int)x["idmajor"] == objectID && (int)x["idminor"] == indexID);
+				return inRowAllocUnits[(long)rowset["rowsetid"]];
+			}
+
+			List<Dictionary<string, object>> baseTable(int objectID, IRawType[] schema)
+			{
+				return Rows(DataPages(pages, inRowAllocUnit(objectID, 1)), schema);
+			}
+
+			var objects = baseTable(SysSchObjsID, sysschobjs);
+			var columns = baseTable(SysColParsID, syscolpars);
+			var rscols = baseTable(SysRsColsID, sysrscols);
+
+			var tables = new List<TableInfo>();
+
+			foreach (var table in objects.Where(IsUserTable).OrderBy(x => (string)x["name"], StringComparer.Ordinal))
+			{
+				int objectID = (int)table["id"];
+
+				// A table is a heap (index id 0) or has a clustered index (index id 1).
+				var rowset = rowsets.Single(x => (int)x["idmajor"] == objectID && (int)x["idminor"] <= 1);
+				long rowsetID = (long)rowset["rowsetid"];
+				var allocUnit = inRowAllocUnits[rowsetID];
+
+				var layout = rscols.Where(x => (long)x["rsid"] == rowsetID).ToDictionary(x => (int)x["hbcolid"]);
+
+				var tableColumns = columns
+					.Where(x => (int)x["id"] == objectID && (short)x["number"] == 0)
+					.OrderBy(x => (int)x["colid"])
+					.Select(x =>
+					{
+						var rscol = layout[(int)x["colid"]];
+
+						return new ColumnInfo(
+							(int)x["colid"],
+							(string)x["name"],
+							(byte)x["xtype"],
+							(short)x["length"],
+							(byte)x["prec"],
+							(byte)x["scale"],
+							// status bit 0x1 marks a NOT NULL column.
+							((int)x["status"] & 1) == 0,
+							(short)((int)rscol["offset"] & 0xFFFF),
+							(short)((int)rscol["nullbit"] & 0xFFFF),
+							(byte)((short)rscol["bitpos"] & 0xFF));
+					})
+					.ToList();
+
+				tables.Add(new TableInfo(objectID, (string)table["name"], tableColumns,
+					(long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0)));
+			}
+
+			return tables;
+		}
+
+		/// <summary>
+		/// Returns the data pages of the given sys.sysallocunits row.
+		/// </summary>
+		public static IEnumerable<RawPage> DataPages(Pages pages, IDictionary<string, object> allocUnit)
+		{
+			return pages.DataPages(PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0), (long)allocUnit["auid"]);
+		}
+
+		private static bool IsUserTable(Dictionary<string, object> obj)
+		{
+			// status bit 0x1 marks objects shipped by Microsoft (is_ms_shipped).
+			return (string)obj["type"] == "U " && ((int)obj["status"] & 1) == 0;
+		}
+
+		private static List<Dictionary<string, object>> Rows(IEnumerable<RawPage> pages, IRawType[] schema)
+		{
+			return pages
+				.SelectMany(x => x.Records)
+				.OfType<RawPrimaryRecord>()
+				.Select(x => (Dictionary<string, object>)RawColumnParser.Parse(x, schema))
+				.ToList();
+		}
+	}
+}

@@ -1,0 +1,196 @@
+using NUnit.Framework;
+using OrcaMDF.Tests;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace OrcaMDF.Read.Tests
+{
+	public class DataFileReaderTests
+	{
+		private static readonly string[] Versions = FixtureFormulas.Versions;
+		private static readonly string[] Tables = FixtureFormulas.Tables;
+
+		private static string FixturePath(string version)
+		{
+			return Path.Combine("fixtures", version, "OrcaFixture.mdf");
+		}
+
+		private static JsonElement AllocationUnit(string version, string table)
+		{
+			var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine("fixtures", version, "metadata.json"))).RootElement;
+
+			return metadata.GetProperty("allocationUnits").EnumerateArray()
+				.Single(x => x.GetProperty("table").GetString() == table && x.GetProperty("type").GetString() == "IN_ROW_DATA");
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void Open_ReadsAFileMarkedReadOnly(string version)
+		{
+			string directory = Path.Combine(Path.GetTempPath(), "orcamdf-" + Guid.NewGuid());
+			Directory.CreateDirectory(directory);
+			string path = Path.Combine(directory, "OrcaFixture.mdf");
+
+			try
+			{
+				File.Copy(FixturePath(version), path);
+				File.SetAttributes(path, FileAttributes.ReadOnly);
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					// A second reader shares the file.
+					using (var second = DataFileReader.Open(path))
+						Assert.AreEqual(2, second.Tables.Count);
+
+					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
+				}
+			}
+			finally
+			{
+				File.SetAttributes(path, FileAttributes.Normal);
+				Directory.Delete(directory, true);
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void Engine_ReadsPagesOnlyThroughThePageSource(string version)
+		{
+			var source = new MemoryPageSource(File.ReadAllBytes(FixturePath(version)));
+			var reader = new DataFileReader(source);
+
+			Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("ClusteredTable").Rows.Count());
+			Assert.Greater(source.PagesRead, 0);
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void Tables_ListsTheUserTablesWithTheirColumns(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(new[] { "ClusteredTable", "HeapTable" }, reader.Tables.Select(x => x.Name));
+
+				foreach (var table in reader.Tables)
+				{
+					Assert.AreEqual(AllocationUnit(version, table.Name).GetProperty("objectId").GetInt32(), table.ObjectID);
+
+					CollectionAssert.AreEqual(
+						new[] {
+							"id int", "c_int int", "c_bigint bigint", "c_bit bit", "c_decimal decimal(18,4)", "c_datetime datetime",
+							"c_guid uniqueidentifier", "c_nullable int", "c_datetime2 datetime2(7)", "c_varchar varchar(60)",
+							"c_nvarchar nvarchar(60)"
+						},
+						table.Columns.Select(x => x.ToString()));
+
+					CollectionAssert.AreEqual(new[] { "c_nullable" }, table.Columns.Where(x => x.IsNullable).Select(x => x.Name));
+				}
+			}
+		}
+
+		[Test]
+		public void ReadTable_EveryValueMatchesItsFormula(
+			[ValueSource(nameof(Versions))] string version,
+			[ValueSource(nameof(Tables))] string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var rows = reader.ReadTable(tableName).Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.RowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.RowCount; n++)
+				{
+					foreach (var expected in FixtureFormulas.Expected(n))
+					{
+						var actual = rows[n][expected.Key];
+						var message = "row " + n + ", " + expected.Key;
+
+						if (expected.Value == null)
+							Assert.AreEqual(new ColumnValue(null, ValueStatus.Null), actual, message);
+						else
+							Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), actual, message);
+					}
+
+					Assert.AreEqual(new ColumnValue(null, ValueStatus.UnsupportedType), rows[n]["c_datetime2"], "row " + n);
+				}
+			}
+		}
+
+		[Test]
+		public void ReadTable_Report(
+			[ValueSource(nameof(Versions))] string version,
+			[ValueSource(nameof(Tables))] string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable(tableName);
+				read.Rows.Count();
+				var report = read.Report;
+
+				Assert.AreEqual(AllocationUnit(version, tableName).GetProperty("dataPages").GetInt64(), report.PagesRead);
+				Assert.AreEqual(FixtureFormulas.RowCount, report.RowsRead);
+				Assert.AreEqual(0, report.RowsFailed);
+				Assert.IsFalse(report.TransactionLogApplied);
+				StringAssert.Contains("transaction log was not applied", report.Notice);
+				StringAssert.Contains("inconsistent", report.Notice);
+
+				Assert.AreEqual(11, report.ValuesPerStatus.Count);
+				Assert.AreEqual(Counts(ok: 800, nul: 200), report.ValuesPerStatus["c_nullable"]);
+				Assert.AreEqual(Counts(unsupported: 1000), report.ValuesPerStatus["c_datetime2"]);
+				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_nvarchar"]);
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_CountsAForwardedRecordAsFailed(string version)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var source = new MemoryPageSource(file);
+			var heap = new DataFileReader(source).Tables.Single(x => x.Name == "HeapTable");
+			int pageStart = new Pages(source).DataPages(heap.FirstIam, heap.InRowAllocationUnitID).First().PageID * 8192;
+
+			// Status byte A of the first record, bits 1-3: record type 1 is a forwarded record, which is not read yet.
+			int record = pageStart + BitConverter.ToInt16(file, pageStart + 8190);
+			file[record] = (byte)((file[record] & ~0x0E) | (1 << 1));
+
+			var read = new DataFileReader(new MemoryPageSource(file)).ReadTable("HeapTable");
+
+			Assert.AreEqual(FixtureFormulas.RowCount - 1, read.Rows.Count());
+			Assert.AreEqual(FixtureFormulas.RowCount - 1, read.Report.RowsRead);
+			Assert.AreEqual(1, read.Report.RowsFailed);
+		}
+
+		private static Dictionary<ValueStatus, long> Counts(long ok = 0, long nul = 0, long unsupported = 0)
+		{
+			return new Dictionary<ValueStatus, long>
+			{
+				[ValueStatus.Ok] = ok,
+				[ValueStatus.Null] = nul,
+				[ValueStatus.Unreadable] = 0,
+				[ValueStatus.UnsupportedType] = unsupported,
+				[ValueStatus.LobMissing] = 0
+			};
+		}
+
+		private class MemoryPageSource : IPageSource
+		{
+			private readonly byte[] file;
+
+			public int PagesRead { get; private set; }
+
+			public MemoryPageSource(byte[] file)
+			{
+				this.file = file;
+			}
+
+			public byte[] GetPage(short fileID, int pageID)
+			{
+				Assert.AreEqual(1, fileID);
+				PagesRead++;
+
+				return file.AsSpan(pageID * 8192, 8192).ToArray();
+			}
+		}
+	}
+}
