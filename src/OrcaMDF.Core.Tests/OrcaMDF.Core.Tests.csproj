@@ -8,6 +8,7 @@
   <ItemGroup>
     <!-- ConfigurationManager reads the config of the entry assembly, the test host. -->
     <None Include="App.config" Link="testhost.dll.config" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../OrcaMDF.RawCore.Tests/TestDatabases/AWLT2008R2.mdf" Link="TestDatabases/AWLT2008R2.mdf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
