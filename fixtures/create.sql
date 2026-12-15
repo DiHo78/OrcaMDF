@@ -74,3 +74,85 @@ FROM parts;
 INSERT INTO dbo.HeapTable
 SELECT * FROM dbo.ClusteredTable ORDER BY id;
 GO
+
+CREATE TABLE dbo.DateTimeTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_date date NOT NULL,
+	c_time_0 time(0) NOT NULL,
+	c_time_1 time(1) NOT NULL,
+	c_time_2 time(2) NOT NULL,
+	c_time_3 time(3) NOT NULL,
+	c_time_4 time(4) NOT NULL,
+	c_time_5 time(5) NOT NULL,
+	c_time_6 time(6) NOT NULL,
+	c_time_7 time(7) NOT NULL,
+	c_datetime2_0 datetime2(0) NOT NULL,
+	c_datetime2_1 datetime2(1) NOT NULL,
+	c_datetime2_2 datetime2(2) NOT NULL,
+	c_datetime2_3 datetime2(3) NOT NULL,
+	c_datetime2_4 datetime2(4) NOT NULL,
+	c_datetime2_5 datetime2(5) NOT NULL,
+	c_datetime2_6 datetime2(6) NOT NULL,
+	c_datetime2_7 datetime2(7) NOT NULL,
+	c_datetimeoffset_0 datetimeoffset(0) NOT NULL,
+	c_datetimeoffset_1 datetimeoffset(1) NOT NULL,
+	c_datetimeoffset_2 datetimeoffset(2) NOT NULL,
+	c_datetimeoffset_3 datetimeoffset(3) NOT NULL,
+	c_datetimeoffset_4 datetimeoffset(4) NOT NULL,
+	c_datetimeoffset_5 datetimeoffset(5) NOT NULL,
+	c_datetimeoffset_6 datetimeoffset(6) NOT NULL,
+	c_datetimeoffset_7 datetimeoffset(7) NOT NULL
+);
+GO
+
+-- dbo.DateTimeTable: date, and time, datetime2 and datetimeoffset at precisions 0 to 7.
+WITH numbers AS (
+	SELECT TOP (1000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns a CROSS JOIN sys.all_columns b
+),
+parts AS (
+	SELECT
+		n,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 3652058 ELSE n * 2909 + 693595 END AS days,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 86399 ELSE n * 7919 % 86400 END AS secs,
+		CASE n WHEN 1 THEN -840 WHEN 2 THEN 840 ELSE n * 37 % 1681 - 840 END AS offset,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 0 ELSE n * 1234567 % 1 END AS frac0,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 9 ELSE n * 1234567 % 10 END AS frac1,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 99 ELSE n * 1234567 % 100 END AS frac2,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 999 ELSE n * 1234567 % 1000 END AS frac3,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 9999 ELSE n * 1234567 % 10000 END AS frac4,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 99999 ELSE n * 1234567 % 100000 END AS frac5,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 999999 ELSE n * 1234567 % 1000000 END AS frac6,
+		CASE n WHEN 1 THEN 0 WHEN 2 THEN 9999999 ELSE n * 1234567 % 10000000 END AS frac7
+	FROM numbers
+)
+INSERT INTO dbo.DateTimeTable
+SELECT
+	n,
+	CAST(DATEADD(day, days, CAST('0001-01-01' AS date)) AS date),
+	CAST(CAST(DATEADD(nanosecond, frac0 * 1000000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(0)) AS time(0)),
+	CAST(CAST(DATEADD(nanosecond, frac1 * 100000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(1)) AS time(1)),
+	CAST(CAST(DATEADD(nanosecond, frac2 * 10000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(2)) AS time(2)),
+	CAST(CAST(DATEADD(nanosecond, frac3 * 1000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(3)) AS time(3)),
+	CAST(CAST(DATEADD(nanosecond, frac4 * 100000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(4)) AS time(4)),
+	CAST(CAST(DATEADD(nanosecond, frac5 * 10000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(5)) AS time(5)),
+	CAST(CAST(DATEADD(nanosecond, frac6 * 1000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(6)) AS time(6)),
+	CAST(CAST(DATEADD(nanosecond, frac7 * 100, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(7)) AS time(7)),
+	CAST(DATEADD(nanosecond, frac0 * 1000000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(0)),
+	CAST(DATEADD(nanosecond, frac1 * 100000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(1)),
+	CAST(DATEADD(nanosecond, frac2 * 10000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(2)),
+	CAST(DATEADD(nanosecond, frac3 * 1000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(3)),
+	CAST(DATEADD(nanosecond, frac4 * 100000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(4)),
+	CAST(DATEADD(nanosecond, frac5 * 10000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(5)),
+	CAST(DATEADD(nanosecond, frac6 * 1000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(6)),
+	CAST(DATEADD(nanosecond, frac7 * 100, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(7)),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac0 * 1000000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(0)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac1 * 100000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(1)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac2 * 10000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(2)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac3 * 1000000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(3)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac4 * 100000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(4)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac5 * 10000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(5)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac6 * 1000, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(6)), offset),
+	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac7 * 100, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(7)), offset)
+FROM parts;
+GO

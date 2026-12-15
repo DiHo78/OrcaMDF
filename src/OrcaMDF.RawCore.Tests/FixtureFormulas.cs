@@ -34,6 +34,44 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		/// <summary>
+		/// c_datetime2 of the basic tables: 2000-01-01 + n × 17 days + n × 37 s + ((n × 1234567) mod 10^7) × 100 ns.
+		/// </summary>
+		public static DateTime ExpectedDateTime2(int n)
+		{
+			return new DateTime(2000, 1, 1).AddDays(n * 17).AddSeconds(n * 37).AddTicks(n * 1234567L % 10000000);
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.DateTimeTable.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedDateTimeTable(int n)
+		{
+			int days = n == 1 ? 0 : n == 2 ? 3652058 : n * 2909 + 693595;
+			int seconds = n == 1 ? 0 : n == 2 ? 86399 : n * 7919 % 86400;
+			int offsetMinutes = n == 1 ? -840 : n == 2 ? 840 : n * 37 % 1681 - 840;
+
+			var expected = new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_date"] = DateTime.MinValue.AddDays(days)
+			};
+
+			for (int p = 0; p <= 7; p++)
+			{
+				long unit = (long)Math.Pow(10, p);
+				long fraction = n == 1 ? 0 : n == 2 ? unit - 1 : n * 1234567L % unit;
+				var time = TimeSpan.FromSeconds(seconds) + TimeSpan.FromTicks(fraction * (10000000 / unit));
+				var local = DateTime.MinValue.AddDays(days) + time;
+
+				expected["c_time_" + p] = time;
+				expected["c_datetime2_" + p] = local;
+				expected["c_datetimeoffset_" + p] = new DateTimeOffset(local, TimeSpan.FromMinutes(offsetMinutes));
+			}
+
+			return expected;
+		}
+
 		private static int ExpectedInt(int n)
 		{
 			switch (n)
