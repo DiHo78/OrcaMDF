@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using System.Runtime.Remoting.Metadata.W3cXsd2001;
 using System.Text.RegularExpressions;
 
 namespace OrcaMDF.Framework
@@ -23,7 +22,7 @@ namespace OrcaMDF.Framework
 			if(input.Length % 2 != 0)
 				throw new FormatException("input");
 
-			return SoapHexBinary.Parse(input).Value;
+			return Convert.FromHexString(input);
 		}
 	}
 }

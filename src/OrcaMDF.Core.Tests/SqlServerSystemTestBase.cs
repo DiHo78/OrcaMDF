@@ -12,6 +12,7 @@ using OrcaMDF.Core.Tests.SqlServerVersion;
 namespace OrcaMDF.Core.Tests
 {
 	[TestFixture]
+	[Category("SqlServer")]
 	public abstract class SqlServerSystemTestBase
 	{
 		private readonly Dictionary<DatabaseVersion, string[]> databaseFiles = new Dictionary<DatabaseVersion,string[]>();
@@ -130,7 +131,7 @@ namespace OrcaMDF.Core.Tests
 			cmd.ExecuteNonQuery();
 		}
 
-		[TestFixtureTearDown]
+		[OneTimeTearDown]
 		public void TearDown()
 		{
 			// Delete all collateral files resulting from running this test
