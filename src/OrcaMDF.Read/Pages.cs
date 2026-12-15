@@ -1,0 +1,106 @@
+using OrcaMDF.Framework;
+using OrcaMDF.RawCore;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace OrcaMDF.Read
+{
+	internal readonly record struct PagePointer(short FileID, int PageID)
+	{
+		public bool IsNull => PageID == 0 && FileID == 0;
+
+		public static PagePointer FromBytes(byte[] bytes, int offset)
+		{
+			return new PagePointer(BitConverter.ToInt16(bytes, offset + 4), BitConverter.ToInt32(bytes, offset));
+		}
+	}
+
+	/// <summary>
+	/// Finds the pages of an allocation unit.
+	/// </summary>
+	internal class Pages
+	{
+		// Pages per GAM interval; an IAM page maps the extents of one interval.
+		private const int GamInterval = 511232;
+
+		private readonly IPageSource source;
+
+		public Pages(IPageSource source)
+		{
+			this.source = source;
+		}
+
+		public RawPage Get(PagePointer pointer)
+		{
+			return new RawPage(pointer.PageID, source.GetPage(pointer.FileID, pointer.PageID));
+		}
+
+		/// <summary>
+		/// Follows the next-page links of one index level, starting at the given page.
+		/// A link back to a page already read means the file is damaged.
+		/// </summary>
+		public IEnumerable<RawPage> Linked(PagePointer first)
+		{
+			var pointer = first;
+			var visited = new HashSet<PagePointer>();
+
+			while (!pointer.IsNull)
+			{
+				if (!visited.Add(pointer))
+					throw new InvalidDataException("The page chain from " + first + " loops back to " + pointer + ".");
+
+				var page = Get(pointer);
+				yield return page;
+
+				pointer = new PagePointer(page.Header.NextPageFileID, page.Header.NextPageID);
+			}
+		}
+
+		/// <summary>
+		/// Returns the data pages of an allocation unit, found through its IAM chain.
+		/// </summary>
+		public IEnumerable<RawPage> DataPages(PagePointer firstIam, long allocationUnitID)
+		{
+			foreach (var iam in Linked(firstIam))
+			{
+				var records = iam.Records.ToList();
+				byte[] header = records[0].FixedLengthData.ToArray();
+				byte[] bitmap = records[1].FixedLengthData.ToArray();
+
+				var startPage = PagePointer.FromBytes(header, 36);
+
+				var pointers = Enumerable.Range(0, 8)
+					.Select(i => PagePointer.FromBytes(header, 42 + i * 6))
+					.Where(x => !x.IsNull)
+					.ToList();
+
+				for (int extent = 0; extent < bitmap.Length * 8; extent++)
+				{
+					if ((bitmap[extent / 8] & (1 << (extent % 8))) == 0)
+						continue;
+
+					int firstPageID = startPage.PageID / GamInterval * GamInterval + extent * 8;
+					pointers.AddRange(Enumerable.Range(firstPageID, 8).Select(x => new PagePointer(startPage.FileID, x)));
+				}
+
+				foreach (var pointer in pointers)
+				{
+					var page = Get(pointer);
+
+					if (page.Header.Type == PageType.Data && AllocationUnitID(page.Header) == allocationUnitID)
+						yield return page;
+				}
+			}
+		}
+
+		/// <summary>
+		/// The page header stores the allocation unit id split into m_objId and m_indexId.
+		/// </summary>
+		public static long AllocationUnitID(RawPageHeader header)
+		{
+			return ((long)(ushort)header.IndexID << 48) | ((long)(uint)header.ObjectID << 16);
+		}
+	}
+}

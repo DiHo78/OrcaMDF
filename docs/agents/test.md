@@ -3,7 +3,8 @@
 Run from the repo root after `. "$AGENTOS_TOOLS/env.sh"`. One line per suite: command | tool | extras.
 
 - Framework tests: `dotnet test src/OrcaMDF.Framework.Tests` | .NET 8 SDK (apt `dotnet-sdk-8`) | 8 tests.
-- RawCore tests: `dotnet test src/OrcaMDF.RawCore.Tests` | .NET 8 SDK | 85 tests on the committed `TestDatabases/AWLT*.mdf` files and the SQL Server 2017-2025 fixtures in `fixtures/`.
+- RawCore tests: `dotnet test src/OrcaMDF.RawCore.Tests` | .NET 8 SDK | 101 tests on the committed `TestDatabases/AWLT*.mdf` files and the SQL Server 2017-2025 fixtures in `fixtures/`.
+- Read API tests: `dotnet test src/OrcaMDF.Read.Tests` | .NET 8 SDK | on the SQL Server 2017-2025 fixtures in `fixtures/`.
 - Core tests: `dotnet test src/OrcaMDF.Core.Tests` | .NET 8 SDK | `default.runsettings` excludes the category `SqlServer`.
 - Core system tests: `dotnet test src/OrcaMDF.Core.Tests -- 'NUnit.Where=cat == SqlServer'` | .NET 8 SDK and a live SQL Server | not run by default; connection strings in `src/OrcaMDF.Core.Tests/App.config`.
 - All default tests: `dotnet test` | .NET 8 SDK | restore runs in locked mode against the committed `packages.lock.json` files.

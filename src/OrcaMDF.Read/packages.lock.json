@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "orcamdf.framework": {
+        "type": "Project"
+      },
+      "orcamdf.rawcore": {
+        "type": "Project",
+        "dependencies": {
+          "OrcaMDF.Framework": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

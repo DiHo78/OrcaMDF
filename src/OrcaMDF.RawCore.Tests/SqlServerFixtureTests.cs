@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using OrcaMDF.Tests;
 using OrcaMDF.Framework;
 using OrcaMDF.RawCore.Types;
 using System;
@@ -15,10 +16,8 @@ namespace OrcaMDF.RawCore.Tests
 	/// </summary>
 	public class SqlServerFixtureTests
 	{
-		private const int RowCount = 1000;
-
-		private static readonly string[] Versions = { "2017", "2019", "2022", "2025" };
-		private static readonly string[] Tables = { "HeapTable", "ClusteredTable" };
+		private static readonly string[] Versions = FixtureFormulas.Versions;
+		private static readonly string[] Tables = FixtureFormulas.Tables;
 
 		private static readonly IRawType[] Schema = {
 			RawType.Int("id"),
@@ -86,112 +85,17 @@ namespace OrcaMDF.RawCore.Tests
 				}
 			}
 
-			Assert.AreEqual(RowCount, rows.Count);
+			Assert.AreEqual(FixtureFormulas.RowCount, rows.Count);
 
-			for (int n = 1; n <= RowCount; n++)
-			{
-				var row = rows[n];
-				var message = "row " + n;
-
-				Assert.AreEqual(ExpectedInt(n), row["c_int"], message);
-				Assert.AreEqual(ExpectedBigInt(n), row["c_bigint"], message);
-				Assert.AreEqual(n % 3 == 0, row["c_bit"], message);
-				Assert.AreEqual(ExpectedDecimal(n), row["c_decimal"], message);
-				Assert.AreEqual(ExpectedDateTime(n), row["c_datetime"], message);
-				Assert.AreEqual(ExpectedGuid(n), row["c_guid"], message);
-				Assert.AreEqual(n % 5 == 0 ? null : (object)(n * 3), row["c_nullable"], message);
-				Assert.AreEqual(ExpectedVarchar(n), row["c_varchar"], message);
-				Assert.AreEqual(ExpectedNVarchar(n), row["c_nvarchar"], message);
-			}
+			for (int n = 1; n <= FixtureFormulas.RowCount; n++)
+				foreach (var expected in FixtureFormulas.Expected(n))
+					Assert.AreEqual(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
 		}
 
 		// Since SQL Server 2005 the page header holds the allocation unit id split into m_objId and m_indexId.
 		private static long AllocationUnitId(RawPageHeader header)
 		{
 			return ((long)(ushort)header.IndexID << 48) | ((long)(uint)header.ObjectID << 16);
-		}
-
-		private static int ExpectedInt(int n)
-		{
-			switch (n)
-			{
-				case 1: return int.MinValue;
-				case 2: return int.MaxValue;
-				default: return n * 2000003 - 1000000000;
-			}
-		}
-
-		private static long ExpectedBigInt(int n)
-		{
-			switch (n)
-			{
-				case 1: return long.MinValue;
-				case 2: return long.MaxValue;
-				default: return n * 9000000000000007L - 4500000000000000000L;
-			}
-		}
-
-		private static decimal ExpectedDecimal(int n)
-		{
-			switch (n)
-			{
-				case 1: return -99999999999999.9999m;
-				case 2: return 99999999999999.9999m;
-				default: return n * 1234.5678m - 500000m;
-			}
-		}
-
-		// datetime stores days since 1900-01-01 and ticks of 1/300 s since midnight;
-		// SQL Server shows the ticks rounded to milliseconds.
-		private static DateTime ExpectedDateTime(int n)
-		{
-			int days, ticks;
-
-			switch (n)
-			{
-				case 1: days = -53690; ticks = 0; break;
-				case 2: days = 2958463; ticks = 25919999; break;
-				default: days = n * 37 + 30000; ticks = (int)(n * 7777777L % 25920000); break;
-			}
-
-			long milliseconds = (ticks * 10L + 1) / 3;
-
-			return new DateTime(1900, 1, 1).AddDays(days).AddMilliseconds(milliseconds);
-		}
-
-		private static Guid ExpectedGuid(int n)
-		{
-			switch (n)
-			{
-				case 1: return Guid.Empty;
-				case 2: return new Guid(Enumerable.Repeat((byte)0xFF, 16).ToArray());
-				default:
-					var bytes = new[] { n, n * 31, n * 257, n * 65537 }
-						.SelectMany(x => BitConverter.GetBytes(x).Reverse())
-						.ToArray();
-
-					return new Guid(bytes);
-			}
-		}
-
-		private static string ExpectedVarchar(int n)
-		{
-			switch (n)
-			{
-				case 1: return "";
-				case 2: return new string('z', 60);
-				default: return "row " + n + new string('x', n % 40);
-			}
-		}
-
-		private static string ExpectedNVarchar(int n)
-		{
-			switch (n)
-			{
-				case 1: return "";
-				case 2: return new string('€', 60);
-				default: return "äöü€ " + n + new string('ß', n % 40);
-			}
 		}
 	}
 }

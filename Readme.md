@@ -2,7 +2,7 @@ This is the repository for the C# MDF file parser that I originally demoed at Mi
 
 Please note that this code is highly experimental. Lots of stuff and special cases are either not supported or outright ignored at this point. While the code is under development, it's current state is purely prototypical.
 
-SQL Server 2008 R2 is the current target but as the storage format is almost identical to SQL Server 2005, few changes should be necessary to accommodate 2005.
+The ```Database``` class targets SQL Server 2008 R2. The read API (```DataFileReader```) reads data files from SQL Server 2017 to 2025; the compatibility matrix below lists what is verified.
 
 If you have any comments, suggestions or fixes, please let me know.
 
@@ -10,7 +10,7 @@ OrcaMDF
 =======
 OrcaMDF is a parser for Microsoft SQL Server data files. It allows you to read SQL Server data files without the use of SQL Server.
 
-There are two ways in which you can use OrcaMDF to parse data files - either through the ```Database``` or the ```RawDatabase``` class.
+There are three ways in which you can use OrcaMDF to parse data files - through the read API (```DataFileReader```), the ```Database``` or the ```RawDatabase``` class.
 
 Build and test
 --------------
@@ -22,6 +22,44 @@ OrcaMDF builds with the .NET 8 SDK (on Debian: `apt install dotnet-sdk-8`).
 * Fixtures: `fixtures/generate.sh [--version 2017|2019|2022|2025]` regenerates the data files from SQL Server 2017 to 2025 that the tests read; it needs Docker. See `fixtures/README.md`.
 
 Restore runs in locked mode: a changed dependency fails the restore until its `packages.lock.json` is updated with `dotnet restore --force-evaluate`.
+
+Read API
+--------
+```DataFileReader``` in ```OrcaMDF.Read``` opens the data files of one database read-only, lists its user tables with their columns and types, and reads a table as rows:
+
+```csharp
+using (var reader = DataFileReader.Open("Sales.mdf"))
+{
+	var read = reader.ReadTable("Orders");
+
+	foreach (var row in read.Rows)
+		Console.WriteLine(row["OrderID"].Status + " " + row["OrderID"].Value);
+
+	Console.WriteLine(read.Report.RowsRead + " rows, " + read.Report.RowsFailed + " failed");
+}
+```
+
+Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes cannot be decoded with certainty), ```UnsupportedType``` or ```LobMissing```. A value is given only with ```Ok```. The report of a table counts pages read, rows read, rows failed and the values per status per column, once the rows have been enumerated. The transaction log is not applied, so the rows can be transactionally inconsistent. The engine reads its pages through ```IPageSource```; ```DataFilePageSource``` reads them from data files.
+
+### Compatibility matrix
+
+Based on the tests against the files in ```fixtures/```, which SQL Server wrote. **verified**: a test reads it and compares every value with its formula. **unsupported**: the read API does not decode it; a column of an unsupported type comes back as ```UnsupportedType```. **untested**: the code may handle it, but no test proves it. SQL Server 2016 is untested, as Microsoft publishes no Linux image for it.
+
+| Feature | 2016 | 2017 | 2019 | 2022 | 2025 |
+| --- | --- | --- | --- | --- | --- |
+| ```int```, ```bigint```, ```bit```, ```decimal```, ```datetime```, ```uniqueidentifier```, ```nvarchar``` | untested | verified | verified | verified | verified |
+| ```varchar``` (ASCII; other bytes come back ```Unreadable```, as the code page is not read yet) | untested | verified | verified | verified | verified |
+| NULL values | untested | verified | verified | verified | verified |
+| ```numeric``` | untested | untested | untested | untested | untested |
+| ```date```, ```time```, ```datetime2```, ```datetimeoffset``` | unsupported | unsupported | unsupported | unsupported | unsupported |
+| other types, e.g. ```tinyint```, ```smallint```, ```char```, ```binary```, ```money```, ```float```, ```xml```, ```sql_variant``` | unsupported | unsupported | unsupported | unsupported | unsupported |
+| no compression | untested | verified | verified | verified | verified |
+| ROW and PAGE compression | unsupported | unsupported | unsupported | unsupported | unsupported |
+| heap, clustered index | untested | verified | verified | verified | verified |
+| off-row LOBs, row overflow | unsupported | unsupported | unsupported | unsupported | unsupported |
+| forwarded records | unsupported | unsupported | unsupported | unsupported | unsupported |
+| versioning tags (RCSI, snapshot isolation, ADR) | untested | untested | untested | untested | untested |
+| several data files, partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
 
 Database
 --------

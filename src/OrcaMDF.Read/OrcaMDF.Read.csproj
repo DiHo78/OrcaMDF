@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../OrcaMDF.Framework/OrcaMDF.Framework.csproj" />
+    <ProjectReference Include="../OrcaMDF.RawCore/OrcaMDF.RawCore.csproj" />
+  </ItemGroup>
+</Project>
