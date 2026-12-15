@@ -2,6 +2,7 @@ using OrcaMDF.Framework;
 using OrcaMDF.RawCore;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace OrcaMDF.Read
@@ -38,13 +39,18 @@ namespace OrcaMDF.Read
 
 		/// <summary>
 		/// Follows the next-page links of one index level, starting at the given page.
+		/// A link back to a page already read means the file is damaged.
 		/// </summary>
 		public IEnumerable<RawPage> Linked(PagePointer first)
 		{
 			var pointer = first;
+			var visited = new HashSet<PagePointer>();
 
 			while (!pointer.IsNull)
 			{
+				if (!visited.Add(pointer))
+					throw new InvalidDataException("The page chain from " + first + " loops back to " + pointer + ".");
+
 				var page = Get(pointer);
 				yield return page;
 

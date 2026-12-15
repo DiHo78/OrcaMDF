@@ -161,6 +161,39 @@ namespace OrcaMDF.Read.Tests
 			Assert.AreEqual(1, read.Report.RowsFailed);
 		}
 
+		[TestCaseSource(nameof(Versions))]
+		public void Open_StopsAtACyclicPageChain(string version)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var boot = new RawCore.RawBootPage(new RawCore.RawPage(9, file.AsSpan(9 * 8192, 8192).ToArray()));
+
+			// The first sys.sysallocunits page links to itself.
+			LinkToItself(file, boot.FirstSysIndexesPageID);
+
+			Assert.Throws<InvalidDataException>(() => new DataFileReader(new MemoryPageSource(file)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_StopsAtACyclicIamChain(string version)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var heap = new DataFileReader(new MemoryPageSource(file)).Tables.Single(x => x.Name == "HeapTable");
+
+			// The table's IAM page links to itself.
+			LinkToItself(file, heap.FirstIam.PageID);
+
+			var read = new DataFileReader(new MemoryPageSource(file)).ReadTable("HeapTable");
+
+			Assert.Throws<InvalidDataException>(() => read.Rows.Count());
+		}
+
+		// Writes the page's own pointer into its header's m_nextPage (bytes 16-21).
+		private static void LinkToItself(byte[] file, int pageID)
+		{
+			BitConverter.GetBytes(pageID).CopyTo(file, pageID * 8192 + 16);
+			BitConverter.GetBytes((short)1).CopyTo(file, pageID * 8192 + 20);
+		}
+
 		private static Dictionary<ValueStatus, long> Counts(long ok = 0, long nul = 0, long unsupported = 0)
 		{
 			return new Dictionary<ValueStatus, long>
@@ -188,6 +221,10 @@ namespace OrcaMDF.Read.Tests
 			{
 				Assert.AreEqual(1, fileID);
 				PagesRead++;
+
+				// Far more than any fixture needs; a test that gets here loops.
+				if (PagesRead > 20000)
+					Assert.Fail("Read more than 20000 pages.");
 
 				return file.AsSpan(pageID * 8192, 8192).ToArray();
 			}
