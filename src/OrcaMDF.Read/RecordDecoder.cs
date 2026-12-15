@@ -63,6 +63,18 @@ namespace OrcaMDF.Read
 				case SystemTypes.Numeric:
 					return DecodeDecimal(column, data);
 
+				case SystemTypes.Date:
+					return DecodeDate(data, out var date) ? Ok(date) : Unreadable();
+
+				case SystemTypes.Time:
+					return DecodeTime(column.Scale, data, out var time) ? Ok(time) : Unreadable();
+
+				case SystemTypes.DateTime2:
+					return DecodeDateTime2(column.Scale, data);
+
+				case SystemTypes.DateTimeOffset:
+					return DecodeDateTimeOffset(column.Scale, data);
+
 				default:
 					return new ColumnValue(null, ValueStatus.UnsupportedType);
 			}
@@ -107,6 +119,73 @@ namespace OrcaMDF.Read
 			return Ok(new DateTime(1900, 1, 1).AddDays(days).AddMilliseconds(milliseconds));
 		}
 
+		// The time, then the date.
+		private static ColumnValue DecodeDateTime2(byte scale, ReadOnlySpan<byte> data)
+		{
+			if (!DecodeTime(scale, data, out var time) || !DecodeDate(data.Slice(TimeLength(scale)), out var date))
+				return Unreadable();
+
+			return Ok(date + time);
+		}
+
+		// The time and the date in UTC, then the offset in minutes.
+		private static ColumnValue DecodeDateTimeOffset(byte scale, ReadOnlySpan<byte> data)
+		{
+			int timeLength = TimeLength(scale);
+			short offsetMinutes = BitConverter.ToInt16(data.Slice(timeLength + 3));
+
+			if (!DecodeTime(scale, data, out var time) || !DecodeDate(data.Slice(timeLength), out var date)
+				|| offsetMinutes < -840 || offsetMinutes > 840)
+				return Unreadable();
+
+			var offset = TimeSpan.FromMinutes(offsetMinutes);
+			long localTicks = (date + time).Ticks + offset.Ticks;
+
+			if (localTicks < 0 || localTicks > DateTime.MaxValue.Ticks)
+				return Unreadable();
+
+			return Ok(new DateTimeOffset(new DateTime(localTicks), offset));
+		}
+
+		// time(n) and the time part of datetime2(n) and datetimeoffset(n) store units of 10^-n seconds
+		// since midnight in 3, 4 or 5 bytes.
+		private static int TimeLength(byte scale)
+		{
+			return scale <= 2 ? 3 : scale <= 4 ? 4 : 5;
+		}
+
+		private static bool DecodeTime(byte scale, ReadOnlySpan<byte> data, out TimeSpan time)
+		{
+			time = default;
+
+			if (scale > 7)
+				return false;
+
+			long units = 0;
+			for (int i = TimeLength(scale) - 1; i >= 0; i--)
+				units = units << 8 | data[i];
+
+			long unitsPerSecond = (long)Math.Pow(10, scale);
+			if (units >= 86400 * unitsPerSecond)
+				return false;
+
+			time = TimeSpan.FromTicks(units * (TimeSpan.TicksPerSecond / unitsPerSecond));
+			return true;
+		}
+
+		// date stores days since 0001-01-01 in 3 bytes.
+		private static bool DecodeDate(ReadOnlySpan<byte> data, out DateTime date)
+		{
+			int days = data[0] | data[1] << 8 | data[2] << 16;
+			date = default;
+
+			if (days > 3652058)
+				return false;
+
+			date = DateTime.MinValue.AddDays(days);
+			return true;
+		}
+
 		private static ColumnValue DecodeDecimal(ColumnInfo column, ReadOnlySpan<byte> data)
 		{
 			// A sign byte, then the value as 4, 8, 12 or 16 little-endian bytes.
@@ -127,6 +206,11 @@ namespace OrcaMDF.Read
 			{
 				return Ok(value);
 			}
+		}
+
+		private static ColumnValue Unreadable()
+		{
+			return new ColumnValue(null, ValueStatus.Unreadable);
 		}
 
 		private static ColumnValue Ok(object value)

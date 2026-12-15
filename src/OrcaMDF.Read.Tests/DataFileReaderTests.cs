@@ -42,7 +42,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(2, second.Tables.Count);
+						Assert.AreEqual(3, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -69,9 +69,9 @@ namespace OrcaMDF.Read.Tests
 		{
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
-				CollectionAssert.AreEqual(new[] { "ClusteredTable", "HeapTable" }, reader.Tables.Select(x => x.Name));
+				CollectionAssert.AreEqual(new[] { "ClusteredTable", "DateTimeTable", "HeapTable" }, reader.Tables.Select(x => x.Name));
 
-				foreach (var table in reader.Tables)
+				foreach (var table in reader.Tables.Where(x => x.Name != "DateTimeTable"))
 				{
 					Assert.AreEqual(AllocationUnit(version, table.Name).GetProperty("objectId").GetInt32(), table.ObjectID);
 
@@ -112,8 +112,34 @@ namespace OrcaMDF.Read.Tests
 							Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), actual, message);
 					}
 
-					Assert.AreEqual(new ColumnValue(null, ValueStatus.UnsupportedType), rows[n]["c_datetime2"], "row " + n);
+					Assert.AreEqual(new ColumnValue(FixtureFormulas.ExpectedDateTime2(n), ValueStatus.Ok), rows[n]["c_datetime2"], "row " + n);
 				}
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_DateTimeTable_EveryValueMatchesItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var table = reader.Tables.Single(x => x.Name == "DateTimeTable");
+				var types = table.Columns.Skip(1).Select(x => x.TypeName).ToList();
+
+				Assert.AreEqual("date", types[0]);
+				CollectionAssert.AreEqual(Enumerable.Range(0, 8).Select(p => "time(" + p + ")"), types.Skip(1).Take(8));
+				CollectionAssert.AreEqual(Enumerable.Range(0, 8).Select(p => "datetime2(" + p + ")"), types.Skip(9).Take(8));
+				CollectionAssert.AreEqual(Enumerable.Range(0, 8).Select(p => "datetimeoffset(" + p + ")"), types.Skip(17).Take(8));
+
+				var read = reader.ReadTable("DateTimeTable");
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.RowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.RowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedDateTimeTable(n))
+						Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), rows[n][expected.Key], "row " + n + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
 			}
 		}
 
@@ -137,7 +163,7 @@ namespace OrcaMDF.Read.Tests
 
 				Assert.AreEqual(11, report.ValuesPerStatus.Count);
 				Assert.AreEqual(Counts(ok: 800, nul: 200), report.ValuesPerStatus["c_nullable"]);
-				Assert.AreEqual(Counts(unsupported: 1000), report.ValuesPerStatus["c_datetime2"]);
+				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_datetime2"]);
 				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_nvarchar"]);
 			}
 		}

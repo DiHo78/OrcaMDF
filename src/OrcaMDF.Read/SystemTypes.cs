@@ -8,6 +8,7 @@ namespace OrcaMDF.Read
 	internal static class SystemTypes
 	{
 		public const byte UniqueIdentifier = 36;
+		public const byte Date = 40;
 		public const byte Time = 41;
 		public const byte DateTime2 = 42;
 		public const byte DateTimeOffset = 43;
@@ -29,7 +30,7 @@ namespace OrcaMDF.Read
 			[34] = "image",
 			[35] = "text",
 			[UniqueIdentifier] = "uniqueidentifier",
-			[40] = "date",
+			[Date] = "date",
 			[Time] = "time",
 			[DateTime2] = "datetime2",
 			[DateTimeOffset] = "datetimeoffset",

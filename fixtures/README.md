@@ -59,4 +59,24 @@ The value is 1900-01-01 + days + ticks / 300 s; SQL Server shows it rounded to m
 n × 65537. .NET's `new Guid(bytes)` takes the same order.
 
 **`c_datetime2`**: 2000-01-01 00:00:00 + n × 17 days + n × 37 seconds + ((n × 1234567) mod 10000000) × 100 ns,
-for every n. The tests skip this column until the raw API reads `datetime2`.
+for every n. The RawCore tests skip this column, as RawCore has no `datetime2` type; the read API tests check it.
+
+## dbo.DateTimeTable
+
+A clustered table (primary key `id`) with 1000 rows, n = 1 to 1000: `c_date date`, and `c_time_p time(p)`,
+`c_datetime2_p datetime2(p)` and `c_datetimeoffset_p datetimeoffset(p)` for every precision p = 0 to 7.
+Every value is built from these parts:
+
+| Part | n = 1 | n = 2 | other n |
+| --- | --- | --- | --- |
+| days since 0001-01-01 | 0 | 3652058 (9999-12-31) | n × 2909 + 693595 |
+| seconds since midnight | 0 | 86399 | (n × 7919) mod 86400 |
+| fraction, in units of 10^-p s | 0 | 10^p − 1 | (n × 1234567) mod 10^p |
+| offset in minutes | −840 (−14:00) | +840 (+14:00) | (n × 37) mod 1681 − 840 |
+
+- `c_date`: 0001-01-01 + days.
+- `c_time_p`: seconds + fraction × 10^-p s.
+- `c_datetime2_p`: 0001-01-01 + days + seconds + fraction × 10^-p s.
+- `c_datetimeoffset_p`: the `c_datetime2_p` value as local time at the offset.
+
+n = 1 holds the minimum of each type, n = 2 the maximum, e.g. `23:59:59.9999999` for `time(7)`.

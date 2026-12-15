@@ -51,7 +51,7 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | ```varchar``` (ASCII; other bytes come back ```Unreadable```, as the code page is not read yet) | untested | verified | verified | verified | verified |
 | NULL values | untested | verified | verified | verified | verified |
 | ```numeric``` | untested | untested | untested | untested | untested |
-| ```date```, ```time```, ```datetime2```, ```datetimeoffset``` | unsupported | unsupported | unsupported | unsupported | unsupported |
+| ```date```, and ```time```, ```datetime2```, ```datetimeoffset``` at every precision 0 to 7 | untested | verified | verified | verified | verified |
 | other types, e.g. ```tinyint```, ```smallint```, ```char```, ```binary```, ```money```, ```float```, ```xml```, ```sql_variant``` | unsupported | unsupported | unsupported | unsupported | unsupported |
 | no compression | untested | verified | verified | verified | verified |
 | ROW and PAGE compression | unsupported | unsupported | unsupported | unsupported | unsupported |
