@@ -1,0 +1,62 @@
+# Test fixtures
+
+Data files written by a real SQL Server, one folder per version: `2017`, `2019`, `2022`, `2025`.
+Each holds `OrcaFixture.mdf`, taken offline after a `CHECKPOINT`, and `metadata.json`.
+The tests in `src/OrcaMDF.RawCore.Tests/SqlServerFixtureTests.cs` read them; they need no Docker.
+
+## Regenerate
+
+```sh
+fixtures/generate.sh                  # all four versions
+fixtures/generate.sh --version 2022   # one version
+```
+
+Needs Linux and Docker with access to `mcr.microsoft.com` and its blob domain `*.data.mcr.microsoft.com`.
+Each version runs in its own `mcr.microsoft.com/mssql/server` container from the image digest pinned in
+`generate.sh`, which the script removes afterwards, also when a step fails. The script talks only to that
+container, through `docker exec`. The SA password is generated per run and stays in the environment of the
+script and the container.
+
+`create.sql` creates the database with an 8 MB data file, the smallest the `model` database allows.
+
+## metadata.json
+
+- `sqlServerVersion`: `@@VERSION`.
+- `productVersion`: `SERVERPROPERTY('ProductVersion')`.
+- `databaseVersion`: the internal database version, `DATABASEPROPERTYEX('OrcaFixture', 'Version')`.
+  The boot page (page 9) stores it in bytes 0-1 of its record.
+- `allocationUnits`: one entry per allocation unit of each table, from `sys.allocation_units`, with
+  `allocationUnitId`, `type`, `objectId`, `indexId`, `rows` and the page counts. A page belongs to an
+  allocation unit when `m_indexId << 48 | m_objId << 16` from its header equals the `allocationUnitId`.
+
+## Tables and formulas
+
+`dbo.HeapTable` (no index) and `dbo.ClusteredTable` (clustered primary key on `id`) have the same columns
+and the same 1000 rows, `n` = 1 to 1000. Integer arithmetic below is exact (no overflow).
+
+| Column | Type | n = 1 | n = 2 | other n |
+| --- | --- | --- | --- | --- |
+| `id` | `int` | 1 | 2 | n |
+| `c_int` | `int` | -2147483648 | 2147483647 | n × 2000003 − 1000000000 |
+| `c_bigint` | `bigint` | -9223372036854775808 | 9223372036854775807 | n × 9000000000000007 − 4500000000000000000 |
+| `c_bit` | `bit` | 0 | 0 | 1 when n mod 3 = 0, else 0 |
+| `c_decimal` | `decimal(18,4)` | -99999999999999.9999 | 99999999999999.9999 | n × 1234.5678 − 500000 |
+| `c_datetime` | `datetime` | 1753-01-01 00:00:00.000 | 9999-12-31 23:59:59.997 | see below |
+| `c_guid` | `uniqueidentifier` | all bytes 0x00 | all bytes 0xFF | see below |
+| `c_nullable` | `int NULL` | 3 | 6 | NULL when n mod 5 = 0, else n × 3 |
+| `c_datetime2` | `datetime2(7)` | see below | see below | see below |
+| `c_varchar` | `varchar(60)` | empty string | 60 × `z` | `row ` + n + (n mod 40) × `x` |
+| `c_nvarchar` | `nvarchar(60)` | empty string | 60 × `€` | `äöü€ ` + n + (n mod 40) × `ß` |
+
+`c_bit` and `c_nullable` follow their formula for n = 1 and 2 as well.
+
+**`c_datetime`** is built from its storage: `days` since 1900-01-01 and `ticks` of 1/300 s since midnight.
+n = 1: days = −53690, ticks = 0. n = 2: days = 2958463, ticks = 25919999.
+Other n: days = n × 37 + 30000, ticks = (n × 7777777) mod 25920000.
+The value is 1900-01-01 + days + ticks / 300 s; SQL Server shows it rounded to milliseconds.
+
+**`c_guid`**: the 16 bytes, in storage order, are the big-endian 32-bit integers n, n × 31, n × 257 and
+n × 65537. .NET's `new Guid(bytes)` takes the same order.
+
+**`c_datetime2`**: 2000-01-01 00:00:00 + n × 17 days + n × 37 seconds + ((n × 1234567) mod 10000000) × 100 ns,
+for every n. The tests skip this column until the raw API reads `datetime2`.

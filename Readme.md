@@ -19,6 +19,7 @@ OrcaMDF builds with the .NET 8 SDK (on Debian: `apt install dotnet-sdk-8`).
 * Build: `dotnet build`
 * Test: `dotnet test`, with NUnit 3. The system tests that need a live SQL Server carry the NUnit category `SqlServer` and are left out by default; run them with `dotnet test src/OrcaMDF.Core.Tests -- 'NUnit.Where=cat == SqlServer'`.
 * Lint: `dotnet format --verify-no-changes`
+* Fixtures: `fixtures/generate.sh [--version 2017|2019|2022|2025]` regenerates the data files from SQL Server 2017 to 2025 that the tests read; it needs Docker. See `fixtures/README.md`.
 
 Restore runs in locked mode: a changed dependency fails the restore until its `packages.lock.json` is updated with `dotnet restore --force-evaluate`.
 
