@@ -29,7 +29,7 @@ namespace OrcaMDF.Framework
 			if (offset + count > array.Length)
 				throw new IndexOutOfRangeException("Offset '" + offset + "' + count '" + count + "' exceeds the length of the source array.");
 		}
-		
+
 		public T this[int index]
 		{
 			get

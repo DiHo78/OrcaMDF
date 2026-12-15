@@ -18,7 +18,7 @@ namespace OrcaMDF.Core.MetaData
 			if (!Enum.IsDefined(typeof(SystemType), TypeID))
 				throw new ArgumentException("Unknown TypeID '" + TypeID + "'");
 
-			switch((SystemType)TypeID)
+			switch ((SystemType)TypeID)
 			{
 				case SystemType.Bigint:
 					MaxLength = MaxInrowLength = 8;
@@ -105,7 +105,7 @@ namespace OrcaMDF.Core.MetaData
 					Precision = 53;
 					MaxLength = MaxInrowLength = 8;
 					break;
-					
+
 				case SystemType.Int:
 					Precision = 10;
 					MaxLength = MaxInrowLength = 4;

@@ -20,7 +20,7 @@ namespace OrcaMDF.Core.Engine.Pages
 		private void parseRecords()
 		{
 			Records = new PrimaryRecord[Header.SlotCnt];
-			
+
 			int cnt = 0;
 			foreach (short recordOffset in SlotArray)
 				Records[cnt++] = new PrimaryRecord(ArrayHelper.SliceArray(RawBytes, recordOffset, RawBytes.Length - recordOffset), this);

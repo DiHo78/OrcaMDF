@@ -363,7 +363,7 @@ namespace OrcaMDF.Core.Tests.Features.Compression
 				Assert.AreEqual(new DateTime(1899, 01, 02, 18, 22, 11, 123), rows[11].Field<DateTime?>("A"));
 			});
 		}
-		
+
 		protected override void RunSetupQueries(SqlConnection conn, DatabaseVersion version)
 		{
 			RunQuery(@"

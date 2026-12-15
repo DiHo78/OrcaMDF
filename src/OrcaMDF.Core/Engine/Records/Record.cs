@@ -51,7 +51,7 @@ namespace OrcaMDF.Core.Engine.Records
 			}
 
 			// Loop variable length columns
-			for(int i=0; i<NumberOfVariableLengthColumns; i++)
+			for (int i = 0; i < NumberOfVariableLengthColumns; i++)
 			{
 				// The high order bit is used to indicate a complex column (or a row-overflow pointer).
 				bool complexColumn = false;
@@ -126,7 +126,7 @@ namespace OrcaMDF.Core.Engine.Records
 
 		protected short ParseNullBitmap(byte[] bytes, ref short offset)
 		{
-			NullBitmap = new BitArray(bytes.Skip(offset).Take((NumberOfColumns + 7)/8).ToArray());
+			NullBitmap = new BitArray(bytes.Skip(offset).Take((NumberOfColumns + 7) / 8).ToArray());
 			offset += (short)((NumberOfColumns + 7) / 8);
 			return offset;
 		}

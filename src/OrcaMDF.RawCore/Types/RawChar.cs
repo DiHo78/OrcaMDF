@@ -5,7 +5,7 @@ namespace OrcaMDF.RawCore.Types
 	public class RawChar : RawType, IRawFixedLengthType
 	{
 		public short Length { get; private set; }
-		
+
 		public RawChar(string name, short length) : base(name)
 		{
 			Length = length;

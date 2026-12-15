@@ -12,6 +12,16 @@ OrcaMDF is a parser for Microsoft SQL Server data files. It allows you to read S
 
 There are two ways in which you can use OrcaMDF to parse data files - either through the ```Database``` or the ```RawDatabase``` class.
 
+Build and test
+--------------
+OrcaMDF builds with the .NET 8 SDK (on Debian: `apt install dotnet-sdk-8`).
+
+* Build: `dotnet build`
+* Test: `dotnet test`, with NUnit 3. The system tests that need a live SQL Server carry the NUnit category `SqlServer` and are left out by default; run them with `dotnet test src/OrcaMDF.Core.Tests -- 'NUnit.Where=cat == SqlServer'`.
+* Lint: `dotnet format --verify-no-changes`
+
+Restore runs in locked mode: a changed dependency fails the restore until its `packages.lock.json` is updated with `dotnet restore --force-evaluate`.
+
 Database
 --------
 ```Database``` is intended as a complete replacement for SQL Server when it comes to reading data files. It will automatically parse multiple data files, ensure they belong to the same database, read the boot page, read the metadata, expose DMVs are you're used to and allow you to scan both heaps and indexes (clustered & nonclustered).

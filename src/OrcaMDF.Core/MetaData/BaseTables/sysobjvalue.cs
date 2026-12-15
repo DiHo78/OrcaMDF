@@ -3,14 +3,14 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class sysobjvalue : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("valclass", "tinyint"),
+			{
+				new DataColumn("valclass", "tinyint"),
 				new DataColumn("objid", "int"),
 				new DataColumn("subobjid", "int"),
 				new DataColumn("valnum", "int"),
 				new DataColumn("value", "sql_variant", true),
 				new DataColumn("imageval", "varbinary", true)
-		    });
+			});
 
 		public sysobjvalue()
 			: base(schema)

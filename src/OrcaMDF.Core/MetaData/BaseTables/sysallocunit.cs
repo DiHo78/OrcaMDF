@@ -3,8 +3,8 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class sysallocunit : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("auid", "bigint"),
+			{
+				new DataColumn("auid", "bigint"),
 				new DataColumn("type", "tinyint"),
 				new DataColumn("ownerid", "bigint"),
 				new DataColumn("status", "int"),
@@ -16,7 +16,7 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 				new DataColumn("pcdata", "bigint"),
 				new DataColumn("pcreserved", "bigint"),
 				new DataColumn("dbfragid", "int")
-		    });
+			});
 
 		public sysallocunit()
 			: base(schema)

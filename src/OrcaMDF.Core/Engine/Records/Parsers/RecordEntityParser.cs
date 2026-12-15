@@ -8,7 +8,7 @@ namespace OrcaMDF.Core.Engine.Records.Parsers
 	{
 		internal abstract IEnumerable<Row> GetEntities(Row schema);
 		internal abstract PagePointer NextPage { get; }
-		
+
 		internal static RecordEntityParser CreateEntityParserForPage(PagePointer loc, CompressionContext compression, Database database)
 		{
 			switch (compression.CompressionLevel)

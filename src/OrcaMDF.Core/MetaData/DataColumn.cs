@@ -61,7 +61,7 @@ namespace OrcaMDF.Core.MetaData
 					if (parts.Length == 3)
 						IsVariableLength = Convert.ToBoolean(parts[2]);
 					break;
-				
+
 				case "image":
 					Type = ColumnType.Image;
 					IsVariableLength = true;

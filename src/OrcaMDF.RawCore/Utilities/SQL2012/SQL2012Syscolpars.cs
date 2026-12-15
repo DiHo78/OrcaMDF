@@ -56,7 +56,8 @@ namespace OrcaMDF.RawCore.Utilities.SQL2012
 
 		public static SQL2012Syscolpars Row(dynamic obj)
 		{
-			return new SQL2012Syscolpars {
+			return new SQL2012Syscolpars
+			{
 				id = obj.id,
 				number = obj.number,
 				colid = obj.colid,

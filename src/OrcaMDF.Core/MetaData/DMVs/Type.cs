@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_Type";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("Name", "sysname"),
+			{
+				new DataColumn("Name", "sysname"),
 				new DataColumn("SystemTypeID", "tinyint"),
 				new DataColumn("UserTypeID", "int"),
 				new DataColumn("SchemaID", "int"),
@@ -26,7 +26,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("DefaultObjectID", "int"),
 				new DataColumn("RuleObjectID", "int"),
 				new DataColumn("IsTableType", "bit")
-		    });
+			});
 
 		public string Name { get { return Field<string>("Name"); } private set { this["Name"] = value; } }
 		public byte SystemTypeID { get { return Field<byte>("SystemTypeID"); } private set { this["SystemTypeID"] = value; } }
@@ -58,25 +58,25 @@ namespace OrcaMDF.Core.MetaData.DMVs
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysscalartypes
 					.Select(t => new Type
-						{
-							Name = t.name,
-							SystemTypeID = t.xtype,
-							UserTypeID = t.id,
-							SchemaID = t.schid,
-							MaxLength = t.length,
-							Precision = t.prec,
-							Scale = t.scale,
-							DefaultObjectID = t.dflt,
-							RuleObjectID = t.chk,
-							IsNullable = Convert.ToBoolean(1 - (t.status & 1)),
-							IsUserDefined = t.id > 256,
-							IsAssemblyType = t.xtype == 240,
-							IsTableType = t.xtype == 243,
-							PrincipalID = db.BaseTables.syssingleobjrefs
+					{
+						Name = t.name,
+						SystemTypeID = t.xtype,
+						UserTypeID = t.id,
+						SchemaID = t.schid,
+						MaxLength = t.length,
+						Precision = t.prec,
+						Scale = t.scale,
+						DefaultObjectID = t.dflt,
+						RuleObjectID = t.chk,
+						IsNullable = Convert.ToBoolean(1 - (t.status & 1)),
+						IsUserDefined = t.id > 256,
+						IsAssemblyType = t.xtype == 240,
+						IsTableType = t.xtype == 243,
+						PrincipalID = db.BaseTables.syssingleobjrefs
 								.Where(o => o.depid == t.id && o.@class == 44 && o.depsubid == 0)
 								.Select(o => (int?)o.indepid)
 								.SingleOrDefault()
-						})
+					})
 					.ToList();
 			}
 

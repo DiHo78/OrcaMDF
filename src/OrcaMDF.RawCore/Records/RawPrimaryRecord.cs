@@ -35,10 +35,10 @@ namespace OrcaMDF.RawCore.Records
 			if (HasVariableLengthColumns)
 			{
 				int endOfNullBitmapPointer = 4 + FixedLengthSize + 2 + NullBitmapRawBytes.Count;
-				
+
 				// Number of pointers
 				NumberOfVariableLengthOffsetArrayEntries = BitConverter.ToInt16(bytes.SourceArray, bytes.Offset + endOfNullBitmapPointer);
-				
+
 				// Pointers
 				VariableLengthOffsetArray = new List<short>();
 				for (int i = 0; i < NumberOfVariableLengthOffsetArrayEntries; i++)

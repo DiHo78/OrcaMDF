@@ -58,7 +58,7 @@ namespace OrcaMDF.Core.Tests.Engine
 				Assert.AreEqual(3, rows[0].Field<int>("D"));
 			});
 		}
-		
+
 		protected override void RunSetupQueries(SqlConnection conn, DatabaseVersion version)
 		{
 			// Create unique clustered table
@@ -71,7 +71,7 @@ namespace OrcaMDF.Core.Tests.Engine
 
 						INSERT INTO UniqueClusteredTable (Num1, Name) VALUES (382, 'John')
 						INSERT INTO UniqueClusteredTable (Num1, Name) VALUES (112, 'Doe')", conn);
-			
+
 			// Create non-unique clustered table with uniquifier
 			RunQuery(@"	CREATE TABLE NonUniqueClusteredTable
 						(
@@ -82,7 +82,7 @@ namespace OrcaMDF.Core.Tests.Engine
 
 						INSERT INTO NonUniqueClusteredTable (Num1, Name) VALUES (112, 'Doe')
 						INSERT INTO NonUniqueClusteredTable (Num1, Name) VALUES (112, 'Doe')", conn);
-			
+
 			// Create table with data, drop a few columns
 			RunQuery(@"	CREATE TABLE IgnoreDroppedColumnData
 						(

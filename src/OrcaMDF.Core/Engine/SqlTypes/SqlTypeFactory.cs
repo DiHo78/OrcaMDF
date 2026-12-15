@@ -8,7 +8,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 	{
 		public static ISqlType Create(DataColumn column, RecordReadState readState, CompressionContext compression)
 		{
-			switch(column.Type)
+			switch (column.Type)
 			{
 				case ColumnType.Binary:
 					return new SqlBinary((short)column.VariableFixedLength, compression);
@@ -27,7 +27,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 
 				case ColumnType.Decimal:
 					return new SqlDecimal(column.Precision, column.Scale, compression);
-				
+
 				case ColumnType.Image:
 					return new SqlImage(compression);
 

@@ -28,7 +28,7 @@ namespace OrcaMDF.Core.Engine.Records.VariableLengthDataProxies
 			timestamp = BitConverter.ToInt32(bytes, 0);
 			lobRootSlot = new SlotPointer(bytes.Skip(8).ToArray());
 		}
-		
+
 		public IEnumerable<byte> GetBytes()
 		{
 			// Get root lob structure bytes

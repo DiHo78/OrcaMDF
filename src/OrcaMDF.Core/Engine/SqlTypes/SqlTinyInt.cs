@@ -36,7 +36,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 				if (value.Length != 1)
 					throw new ArgumentException("Invalid value length: " + value.Length);
 
-				return value[0];	
+				return value[0];
 			}
 		}
 	}

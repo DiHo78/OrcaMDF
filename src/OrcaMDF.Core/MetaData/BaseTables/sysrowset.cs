@@ -3,8 +3,8 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class sysrowset : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("rowsetid", "bigint"),
+			{
+				new DataColumn("rowsetid", "bigint"),
 				new DataColumn("ownertype", "tinyint"),
 				new DataColumn("idmajor", "int"),
 				new DataColumn("idminor", "int"),
@@ -22,7 +22,7 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 				new DataColumn("rsguid", "varbinary", true),
 				new DataColumn("lockres", "varbinary", true),
 				new DataColumn("dbfragid", "int")
-		    });
+			});
 
 		public sysrowset() : base(schema)
 		{ }

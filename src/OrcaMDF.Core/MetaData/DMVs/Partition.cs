@@ -9,8 +9,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_Partition";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("PartitionID", "bigint"),
+			{
+				new DataColumn("PartitionID", "bigint"),
 				new DataColumn("ObjectID", "int"),
 				new DataColumn("IndexID", "int"),
 				new DataColumn("PartitionNumber", "int"),
@@ -19,7 +19,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("FilestreamFilegroupID", "smallint"),
 				new DataColumn("DataCompression", "tinyint"),
 				new DataColumn("DataCompressionDesc", "nvarchar", true)
-		    });
+			});
 
 		public long PartitionID { get { return Field<long>("PartitionID"); } private set { this["PartitionID"] = value; } }
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
@@ -30,7 +30,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		public short FilestreamFilegroupID { get { return Field<short>("FilestreamFilegroupID"); } private set { this["FilestreamFilegroupID"] = value; } }
 		public byte DataCompression { get { return Field<byte>("DataCompression"); } private set { this["DataCompression"] = value; } }
 		public string DataCompressionDesc { get { return Field<string>("DataCompressionDesc"); } private set { this["DataCompressionDesc"] = value; } }
-		
+
 		public Partition() : base(schema)
 		{ }
 
@@ -45,20 +45,20 @@ namespace OrcaMDF.Core.MetaData.DMVs
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysrowsets
 					.Select(rs => new Partition
-						{
-							PartitionID = rs.rowsetid,
-							ObjectID = rs.idmajor,
-							IndexID = rs.idminor,
-							PartitionNumber = rs.numpart,
-							HobtID = rs.rowsetid,
-							Rows = 0, // TODO
-							FilestreamFilegroupID = rs.fgidfs,
-							DataCompression = rs.cmprlevel,
-							DataCompressionDesc = db.BaseTables.syspalvalues
+					{
+						PartitionID = rs.rowsetid,
+						ObjectID = rs.idmajor,
+						IndexID = rs.idminor,
+						PartitionNumber = rs.numpart,
+						HobtID = rs.rowsetid,
+						Rows = 0, // TODO
+						FilestreamFilegroupID = rs.fgidfs,
+						DataCompression = rs.cmprlevel,
+						DataCompressionDesc = db.BaseTables.syspalvalues
 								.Where(cl => cl.@class == "CMPL" && cl.value == rs.cmprlevel)
 								.Select(cl => cl.name)
 								.SingleOrDefault(),
-						})
+					})
 					.ToList();
 			}
 

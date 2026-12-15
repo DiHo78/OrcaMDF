@@ -10,7 +10,8 @@ namespace OrcaMDF.Core.Tests.Features.StoredProcedures
 		[SqlServer2005PlusTest]
 		public void Dmv(DatabaseVersion version)
 		{
-			RunDatabaseTest(version, db => {
+			RunDatabaseTest(version, db =>
+			{
 				var procedures = db.Dmvs.Procedures;
 
 				Assert.AreEqual(1, procedures.Count());

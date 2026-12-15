@@ -107,7 +107,7 @@ namespace OrcaMDF.Framework.SCSU
 		/// <returns>The index for the lastc byte processed</returns>
 		private int expandUnicode(byte[] input, int index, StringBuilder sb)
 		{
-			for( ; index < input.Length-1; index += 2 ) // Step by 2:
+			for (; index < input.Length - 1; index += 2) // Step by 2:
 			{
 				byte b = input[index];
 
@@ -125,7 +125,7 @@ namespace OrcaMDF.Framework.SCSU
 
 				if (b == ScsuConstants.UDX)
 				{
-					if( index >= input.Length - 2)
+					if (index >= input.Length - 2)
 						break; // Buffer error
 
 					defineExtendedWindow(charFromTwoBytes(input[index + 1], input[index + 2]));
@@ -202,7 +202,7 @@ namespace OrcaMDF.Framework.SCSU
 
 						// Select window pair to quote from
 						iDynamicWindow = (uint)(iStaticWindow = input[index] - ScsuConstants.SQ0);
-						index ++;
+						index++;
 
 						// Fall through
 						goto default;
@@ -224,7 +224,7 @@ namespace OrcaMDF.Framework.SCSU
 							ch = input[index];
 							ch -= 0x80;                // Reduce to range 00..7F
 							ch += ScsuConstants.DynamicOffset[iDynamicWindow];
-							
+
 							if (ch < (1 << 16))
 							{
 								// In Unicode range, output directly
@@ -266,7 +266,7 @@ namespace OrcaMDF.Framework.SCSU
 					case ScsuConstants.SD5:
 					case ScsuConstants.SD6:
 					case ScsuConstants.SD7:
-						index ++;
+						index++;
 						if (index >= input.Length)
 							continue;
 
@@ -321,7 +321,7 @@ namespace OrcaMDF.Framework.SCSU
 		/// <summary>
 		/// Expand a byte array containing compressed Unicode
 		/// </summary>
-		public string Expand (byte[] input)
+		public string Expand(byte[] input)
 		{
 			return expandSingleByte(input);
 		}

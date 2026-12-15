@@ -45,7 +45,8 @@ namespace OrcaMDF.RawCore.Utilities.SQL2012
 
 		public static SQL2012Sysallocunits Row(dynamic obj)
 		{
-			return new SQL2012Sysallocunits {
+			return new SQL2012Sysallocunits
+			{
 				auid = obj.auid,
 				type = obj.type,
 				ownerid = obj.ownerid,

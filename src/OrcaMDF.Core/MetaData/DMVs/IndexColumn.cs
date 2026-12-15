@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_IndexColumn";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("ObjectID", "int"),
+			{
+				new DataColumn("ObjectID", "int"),
 				new DataColumn("IndexID", "int"),
 				new DataColumn("IndexColumnID", "int"),
 				new DataColumn("ColumnID", "int"),
@@ -19,7 +19,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("PartitionOrdinal", "tinyint"),
 				new DataColumn("IsDescendingKey", "bit", true),
 				new DataColumn("IsIncludedColumn", "bit", true)
-		    });
+			});
 
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
 		public int IndexID { get { return Field<int>("IndexID"); } private set { this["IndexID"] = value; } }
@@ -43,18 +43,18 @@ namespace OrcaMDF.Core.MetaData.DMVs
 			if (!db.ObjectCache.ContainsKey(CACHE_KEY))
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysiscols
-			       	.Where(ic => (ic.status & 2) != 0)
-			       	.Select(ic => new IndexColumn
-			       	    {
-			       	        ObjectID = ic.idmajor,
-			       	        IndexID = ic.idminor,
-			       	        IndexColumnID = ic.subid,
-			       	        ColumnID = ic.intprop,
-			       	        KeyOrdinal = ic.tinyprop1,
-			       	        PartitionOrdinal = ic.tinyprop2,
-			       	        IsDescendingKey = Convert.ToBoolean(ic.status & 0x4),
-			       	        IsIncludedColumn = Convert.ToBoolean(ic.status & 0x10)
-			       	    })
+					   .Where(ic => (ic.status & 2) != 0)
+					   .Select(ic => new IndexColumn
+					   {
+						   ObjectID = ic.idmajor,
+						   IndexID = ic.idminor,
+						   IndexColumnID = ic.subid,
+						   ColumnID = ic.intprop,
+						   KeyOrdinal = ic.tinyprop1,
+						   PartitionOrdinal = ic.tinyprop2,
+						   IsDescendingKey = Convert.ToBoolean(ic.status & 0x4),
+						   IsIncludedColumn = Convert.ToBoolean(ic.status & 0x10)
+					   })
 					.ToList();
 			}
 

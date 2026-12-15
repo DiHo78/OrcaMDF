@@ -5,8 +5,8 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class sysscalartype : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("id", "int"),
+			{
+				new DataColumn("id", "int"),
 				new DataColumn("schid", "int"),
 				new DataColumn("name", "sysname"),
 				new DataColumn("xtype", "tinyint"),
@@ -19,7 +19,7 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 				new DataColumn("modified", "datetime"),
 				new DataColumn("dflt", "int"),
 				new DataColumn("chk", "int")
-		    });
+			});
 
 		public sysscalartype() : base(schema)
 		{ }

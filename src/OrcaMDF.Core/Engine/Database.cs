@@ -29,7 +29,7 @@ namespace OrcaMDF.Core.Engine
 		/// Instantiates a database using just a single data file.
 		/// </summary>
 		public Database(string file)
-			: this(new [] { file })
+			: this(new[] { file })
 		{ }
 
 		/// <summary>
@@ -38,9 +38,9 @@ namespace OrcaMDF.Core.Engine
 		/// </summary>
 		public Database(IEnumerable<string> files)
 		{
-			foreach(string file in files)
+			foreach (string file in files)
 			{
-				using(var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+				using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
 				{
 					byte[] fileHeaderBytes = new byte[8192];
 					fs.Read(fileHeaderBytes, 0, 8192);

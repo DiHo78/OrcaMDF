@@ -15,8 +15,8 @@ namespace OrcaMDF.Framework
 			if (input.Length == 0)
 				return 0;
 
-		 	if (index >= input.Length)
-		 		throw new ArgumentOutOfRangeException("index");
+			if (index >= input.Length)
+				throw new ArgumentOutOfRangeException("index");
 
 			// If we're offset from the MinValue, calculate the lowest value possible with the given amount of input bytes
 			short offsetValue = (short)(offset == Offset.Zero ? 0 : (-1 * (1 << Math.Min(input.Length - index, sizeof(short)) * 8 - 1)));
@@ -30,7 +30,7 @@ namespace OrcaMDF.Framework
 					return (short)(offsetValue + (input[index] << 8 | input[index + 1]));
 			}
 		}
-		
+
 		public static int ToInt32FromBigEndian(byte[] input, int index, Offset offset)
 		{
 			if (input.Length == 0)
@@ -57,7 +57,7 @@ namespace OrcaMDF.Framework
 					return offsetValue + (input[index] << 24 | input[index + 1] << 16 | input[index + 2] << 8 | input[index + 3]);
 			}
 		}
-		
+
 		public static long ToInt64FromBigEndian(byte[] input, int index, Offset offset)
 		{
 			if (input.Length == 0)
@@ -91,7 +91,7 @@ namespace OrcaMDF.Framework
 
 				case 7:
 					return offsetValue + ((long)input[index] << 48 | (long)input[index + 1] << 40 | (long)input[index + 2] << 32 | (long)input[index + 3] << 24 | (long)input[index + 4] << 16 | (long)input[index + 5] << 8 | input[index + 6]);
-					
+
 				default:
 					return offsetValue + ((long)input[index] << 56 | (long)input[index + 1] << 48 | (long)input[index + 2] << 40 | (long)input[index + 3] << 32 | (long)input[index + 4] << 24 | (long)input[index + 5] << 16 | (long)input[index + 6] << 8 | input[index + 7]);
 			}

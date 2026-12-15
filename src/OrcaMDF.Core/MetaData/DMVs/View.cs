@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_View";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("Name", "sysname"),
+			{
+				new DataColumn("Name", "sysname"),
 				new DataColumn("ObjectID", "int"),
 				new DataColumn("PrincipalID", "int", true),
 				new DataColumn("SchemaID", "int"),
@@ -30,7 +30,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("WithCheckOption", "bit"),
 				new DataColumn("IsDateCorrelationView", "bit"),
 				new DataColumn("IsTrackedByCdc", "bit", true)
-		    });
+			});
 
 		public string Name { get { return Field<string>("Name"); } private set { this["Name"] = value; } }
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
@@ -51,7 +51,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		public bool WithCheckOption { get { return Field<bool>("WithCheckOption"); } private set { this["WithCheckOption"] = value; } }
 		public bool IsDateCorrelationView { get { return Field<bool>("IsDateCorrelationView"); } private set { this["IsDateCorrelationView"] = value; } }
 		public bool? IsTrackedByCdc { get { return Field<bool?>("IsTrackedByCdc"); } private set { this["IsTrackedByCdc"] = value; } }
-		
+
 		public View()
 			: base(schema)
 		{ }
@@ -68,27 +68,27 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				db.ObjectCache[CACHE_KEY] = db.Dmvs.ObjectsDollar
 					.Where(o => o.Type == "V")
 					.Select(o => new View
-					    {
-					        Name = o.Name,
-					        ObjectID = o.ObjectID,
-					        PrincipalID = o.PrincipalID,
-					        SchemaID = o.SchemaID,
-					        ParentObjectID = o.ParentObjectID,
-					        Type = o.Type,
-					        TypeDesc = o.TypeDesc,
-					        CreateDate = o.CreateDate,
-					        ModifyDate = o.ModifyDate,
-					        IsMSShipped = o.IsMSShipped,
-					        IsPublished = o.IsPublished,
-					        IsSchemaPublished = o.IsSchemaPublished,
-							IsReplicated = o.IsReplicated,
-							HasReplicationFilter = o.HasReplicationFilter,
-							HasOpaqueMetadata = o.HasOpaqueMetadata,
-							HasUncheckedAssemblyData = o.HasUncheckedAssemblyData,
-							WithCheckOption = o.WithCheckOption,
-							IsDateCorrelationView = o.IsAutoDropped,
-							IsTrackedByCdc = o.IsTrackedByCdc
-					    })
+					{
+						Name = o.Name,
+						ObjectID = o.ObjectID,
+						PrincipalID = o.PrincipalID,
+						SchemaID = o.SchemaID,
+						ParentObjectID = o.ParentObjectID,
+						Type = o.Type,
+						TypeDesc = o.TypeDesc,
+						CreateDate = o.CreateDate,
+						ModifyDate = o.ModifyDate,
+						IsMSShipped = o.IsMSShipped,
+						IsPublished = o.IsPublished,
+						IsSchemaPublished = o.IsSchemaPublished,
+						IsReplicated = o.IsReplicated,
+						HasReplicationFilter = o.HasReplicationFilter,
+						HasOpaqueMetadata = o.HasOpaqueMetadata,
+						HasUncheckedAssemblyData = o.HasUncheckedAssemblyData,
+						WithCheckOption = o.WithCheckOption,
+						IsDateCorrelationView = o.IsAutoDropped,
+						IsTrackedByCdc = o.IsTrackedByCdc
+					})
 					.ToList();
 			}
 

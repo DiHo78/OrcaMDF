@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <NUnit>
+    <!-- System tests that need a live SQL Server run only on request. -->
+    <Where>cat != SqlServer</Where>
+  </NUnit>
+</RunSettings>
