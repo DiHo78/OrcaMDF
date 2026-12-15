@@ -8,5 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="TestDatabases/*.mdf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../fixtures/*/OrcaFixture.mdf;../../fixtures/*/metadata.json" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
