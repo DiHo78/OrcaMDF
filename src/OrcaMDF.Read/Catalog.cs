@@ -13,6 +13,7 @@ namespace OrcaMDF.Read
 	internal static class Catalog
 	{
 		private const byte InRowData = 1;
+		private const byte LobData = 2;
 
 		// The allocation unit of sys.sysrowsets is fixed: object id 5, index id 0.
 		private const long SysRowsetsAllocationUnitID = 5L << 16;
@@ -141,8 +142,11 @@ namespace OrcaMDF.Read
 					})
 					.ToList();
 
+				var lobAllocUnit = allocUnits.FirstOrDefault(x => (byte)x["type"] == LobData && (long)x["ownerid"] == rowsetID);
+
 				tables.Add(new TableInfo(objectID, (string)table["name"], tableColumns,
-					(long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0)));
+					(long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0),
+					lobAllocUnit == null ? 0 : (long)lobAllocUnit["auid"]));
 			}
 
 			return tables;

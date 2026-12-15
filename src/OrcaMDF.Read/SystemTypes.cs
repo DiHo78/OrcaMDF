@@ -7,6 +7,8 @@ namespace OrcaMDF.Read
 	/// </summary>
 	internal static class SystemTypes
 	{
+		public const byte Image = 34;
+		public const byte Text = 35;
 		public const byte UniqueIdentifier = 36;
 		public const byte Date = 40;
 		public const byte Time = 41;
@@ -14,6 +16,7 @@ namespace OrcaMDF.Read
 		public const byte DateTimeOffset = 43;
 		public const byte Int = 56;
 		public const byte DateTime = 61;
+		public const byte NText = 99;
 		public const byte Bit = 104;
 		public const byte Decimal = 106;
 		public const byte Numeric = 108;
@@ -27,8 +30,8 @@ namespace OrcaMDF.Read
 
 		private static readonly Dictionary<byte, string> names = new Dictionary<byte, string>
 		{
-			[34] = "image",
-			[35] = "text",
+			[Image] = "image",
+			[Text] = "text",
 			[UniqueIdentifier] = "uniqueidentifier",
 			[Date] = "date",
 			[Time] = "time",
@@ -43,7 +46,7 @@ namespace OrcaMDF.Read
 			[DateTime] = "datetime",
 			[62] = "float",
 			[98] = "sql_variant",
-			[99] = "ntext",
+			[NText] = "ntext",
 			[Bit] = "bit",
 			[Decimal] = "decimal",
 			[Numeric] = "numeric",

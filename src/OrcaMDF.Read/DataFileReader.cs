@@ -93,6 +93,8 @@ namespace OrcaMDF.Read
 
 		private IEnumerable<Row> ReadRows()
 		{
+			var lobs = new LobReader(pages, table.LobAllocationUnitID);
+
 			foreach (var page in pages.DataPages(table.FirstIam, table.InRowAllocationUnitID))
 			{
 				Report.PagesRead++;
@@ -111,7 +113,7 @@ namespace OrcaMDF.Read
 
 					try
 					{
-						values = RecordDecoder.Decode(primary, table);
+						values = RecordDecoder.Decode(primary, table, lobs);
 					}
 					catch (Exception)
 					{

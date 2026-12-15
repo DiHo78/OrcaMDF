@@ -11,8 +11,13 @@ namespace OrcaMDF.Read
 		internal long InRowAllocationUnitID { get; }
 		internal PagePointer FirstIam { get; }
 
-		internal TableInfo(int objectID, string name, IReadOnlyList<ColumnInfo> columns, long inRowAllocationUnitID, PagePointer firstIam)
+		/// <summary>The LOB_DATA allocation unit, or 0 if the table has none.</summary>
+		internal long LobAllocationUnitID { get; }
+
+		internal TableInfo(int objectID, string name, IReadOnlyList<ColumnInfo> columns, long inRowAllocationUnitID, PagePointer firstIam,
+			long lobAllocationUnitID)
 		{
+			LobAllocationUnitID = lobAllocationUnitID;
 			FirstIam = firstIam;
 			ObjectID = objectID;
 			Name = name;

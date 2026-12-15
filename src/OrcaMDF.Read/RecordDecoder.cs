@@ -14,7 +14,7 @@ namespace OrcaMDF.Read
 		// Fixed-length data starts after the status bytes and the 2-byte null bitmap offset.
 		private const int RecordHeaderLength = 4;
 
-		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table)
+		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table, LobReader lobs)
 		{
 			byte[] fixedData = record.FixedLengthData.ToArray();
 
@@ -38,6 +38,10 @@ namespace OrcaMDF.Read
 				int index = -column.LeafOffset - 1;
 				var values = record.VariableLengthOffsetValues;
 				byte[] bytes = values != null && index < values.Count ? values[index].ToArray() : Array.Empty<byte>();
+
+				// The high bit of the offset marks a complex column, e.g. a pointer to the value's LOB pages.
+				if (values != null && index < values.Count && record.VariableLengthOffsetArray[index] < 0)
+					return DecodeComplex(column, bytes, lobs);
 
 				return DecodeVariable(column, bytes);
 			}).ToArray();
@@ -80,11 +84,30 @@ namespace OrcaMDF.Read
 			}
 		}
 
+		// text, ntext and image point to their value with a 16-byte text pointer, unless 'text in row' is
+		// set; the (max) types, and text in row, with a BLOB inline root, complex column type 4.
+		private static ColumnValue DecodeComplex(ColumnInfo column, byte[] pointer, LobReader lobs)
+		{
+			bool textType = column.SystemTypeID is SystemTypes.Text or SystemTypes.NText or SystemTypes.Image;
+			byte[] value;
+
+			if (textType && pointer.Length == 16)
+				value = lobs.ReadTextPointer(pointer);
+			else if (pointer.Length > 0 && pointer[0] == 4)
+				value = lobs.ReadInlineRoot(pointer);
+			else
+				// e.g. a row-overflow pointer, complex column type 2, which is not read yet.
+				return new ColumnValue(null, ValueStatus.UnsupportedType);
+
+			return value == null ? new ColumnValue(null, ValueStatus.LobMissing) : DecodeVariable(column, value);
+		}
+
 		private static ColumnValue DecodeVariable(ColumnInfo column, byte[] bytes)
 		{
 			switch (column.SystemTypeID)
 			{
 				case SystemTypes.VarChar:
+				case SystemTypes.Text:
 					// The code page depends on the collation, which is not read yet. ASCII is the same in
 					// every code page; any other byte cannot be decoded with certainty.
 					if (bytes.Any(x => x > 0x7F))
@@ -93,10 +116,15 @@ namespace OrcaMDF.Read
 					return Ok(Encoding.ASCII.GetString(bytes));
 
 				case SystemTypes.NVarChar:
+				case SystemTypes.NText:
 					if (bytes.Length % 2 != 0)
 						return new ColumnValue(null, ValueStatus.Unreadable);
 
 					return Ok(Encoding.Unicode.GetString(bytes));
+
+				case SystemTypes.VarBinary:
+				case SystemTypes.Image:
+					return Ok(bytes);
 
 				default:
 					return new ColumnValue(null, ValueStatus.UnsupportedType);

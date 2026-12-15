@@ -80,3 +80,30 @@ Every value is built from these parts:
 - `c_datetimeoffset_p`: the `c_datetime2_p` value as local time at the offset.
 
 n = 1 holds the minimum of each type, n = 2 the maximum, e.g. `23:59:59.9999999` for `time(7)`.
+
+## dbo.LobTable
+
+A clustered table (primary key `id`) with 100 rows, n = 1 to 100: `c_varcharmax varchar(max)`,
+`c_nvarcharmax nvarchar(max)`, `c_varbinarymax varbinary(max)`, `c_text text`, `c_ntext ntext` and
+`c_image image`, all NULL-able. `text in row` is on, so short `text`, `ntext` and `image` values are stored in
+the row, like short values of the (max) types.
+
+Every value of row n has the same length L in bytes, but `c_nvarcharmax` of row 1:
+
+| n | L |
+| --- | --- |
+| 1 | 100000; `c_nvarcharmax`: 1100000 |
+| n mod 5 = 0 | NULL |
+| n mod 5 = 1 | 0 (empty) |
+| n mod 5 = 2 | 2 × (n mod 30) + 2 (in row) |
+| n mod 5 = 3 | 8000 |
+| n mod 5 = 4 | 8002 + 2 × ((n × 53) mod 4000) |
+
+- `c_varcharmax`, `c_text`: L characters of `ABCDEFGHIJKLMNOPQRSTUVWXYZ` repeated, from letter n mod 26 (0 = `A`).
+- `c_nvarcharmax`, `c_ntext`: L / 2 characters of `äöü€ßÆØÅabcdefg` repeated, from character n mod 15.
+- `c_varbinarymax`, `c_image`: L bytes of 0x00 to 0xFF repeated, from byte n mod 256.
+
+## dbo.LobTextPointerTable
+
+The `id`, `c_text`, `c_ntext` and `c_image` columns of dbo.LobTable, with `text in row` off: every non-NULL
+value is stored off-row behind a 16-byte text pointer.

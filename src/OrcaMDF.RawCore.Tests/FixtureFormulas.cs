@@ -72,6 +72,68 @@ namespace OrcaMDF.Tests
 			return expected;
 		}
 
+		public const int LobRowCount = 100;
+
+		/// <summary>
+		/// The length in bytes of the values of row n of dbo.LobTable, but c_nvarcharmax of row 1; null for NULL.
+		/// </summary>
+		private static int? LobLength(int n)
+		{
+			if (n == 1)
+				return 100000;
+
+			switch (n % 5)
+			{
+				case 0: return null;
+				case 1: return 0;
+				case 2: return 2 * (n % 30) + 2;
+				case 3: return 8000;
+				default: return 8002 + 2 * (n * 53 % 4000);
+			}
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.LobTable; null for NULL. dbo.LobTextPointerTable holds the text,
+		/// ntext and image columns of the same rows.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedLobTable(int n)
+		{
+			int? length = LobLength(n);
+			string chars = length == null ? null : LobChars(n, length.Value);
+			string nchars = length == null ? null : LobNChars(n, length.Value / 2);
+			byte[] bytes = length == null ? null : LobBytes(n, length.Value);
+
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_varcharmax"] = chars,
+				["c_nvarcharmax"] = n == 1 ? LobNChars(n, 550000) : nchars,
+				["c_varbinarymax"] = bytes,
+				["c_text"] = chars,
+				["c_ntext"] = nchars,
+				["c_image"] = bytes
+			};
+		}
+
+		// "ABC...Z" repeated, from letter n mod 26.
+		private static string LobChars(int n, int length)
+		{
+			return new string(Enumerable.Range(0, length).Select(i => (char)('A' + (n % 26 + i) % 26)).ToArray());
+		}
+
+		// "äöü€ßÆØÅabcdefg" repeated, from character n mod 15.
+		private static string LobNChars(int n, int length)
+		{
+			const string pattern = "äöü€ßÆØÅabcdefg";
+			return new string(Enumerable.Range(0, length).Select(i => pattern[(n % 15 + i) % 15]).ToArray());
+		}
+
+		// The bytes 0 to 255 repeated, from byte n mod 256.
+		private static byte[] LobBytes(int n, int length)
+		{
+			return Enumerable.Range(0, length).Select(i => (byte)(n % 256 + i)).ToArray();
+		}
+
 		private static int ExpectedInt(int n)
 		{
 			switch (n)
