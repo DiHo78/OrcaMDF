@@ -174,8 +174,9 @@ namespace OrcaMDF.Read
 		// A forwarding stub holds the page id (int), file id (short) and slot (short) of its forwarded record.
 		// The forwarded record ends with a back pointer to the stub: a complex column of type 1024, then the
 		// stub's page id, file id and slot. It is the last variable-length entry, also when trailing empty
-		// columns are left out of the record and the back pointer takes their place. A stub that leads elsewhere, e.g. to another stub, to another
-		// table or to the forwarded record of another stub, fails its row, so that no row is read twice.
+		// columns are left out of the record and the back pointer takes their place. A stub that leads
+		// elsewhere, e.g. to another stub, to another table or to the forwarded record of another stub, fails
+		// its row, so that no row is read twice.
 		private ColumnValue[] DecodeForwarded(PagePointer stubPage, int stubSlot, byte[] stubBytes, short stubOffset,
 			ForwardedRecords forwarded, LobReader lobs, LobReader rowOverflow)
 		{
