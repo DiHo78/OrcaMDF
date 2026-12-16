@@ -160,6 +160,26 @@ A clustered table (primary key `id`) with 1000 rows, n = 1 to 1000: `id int`, `c
 on, which turns off the ghost cleanup task, so they stay on their pages as 250 ghost records until the database
 goes offline. The other 750 rows are live.
 
+## dbo.RcsiTable and dbo.AdrTable
+
+Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,
+all NOT NULL. The rows are inserted with `c_int` = n × 13 and `c_varchar` = `before ` + n; then the rows with
+n mod 2 = 0 are updated:
+
+| Column | n mod 2 = 0 | else |
+| --- | --- | --- |
+| `id` | n | n |
+| `c_int` | n × 17 | n × 13 |
+| `c_varchar` | `updated ` + n | `before ` + n |
+
+dbo.RcsiTable is written with `READ_COMMITTED_SNAPSHOT` on, dbo.AdrTable with `ACCELERATED_DATABASE_RECOVERY` on.
+Either setting gives every record the database writes a 14-byte versioning tag, marked by bit 6 of status byte A.
+Both settings are switched on only after all other tables are written, so that those tables' records stay as they
+are: `READ_COMMITTED_SNAPSHOT` for dbo.RcsiTable and off again, then `ACCELERATED_DATABASE_RECOVERY` for dbo.AdrTable,
+which stays on until the database goes offline. dbo.AdrTable exists only from SQL Server 2019 on, which brought
+accelerated database recovery. In each fixture, all 500 records of each table carry the tag; the test
+`VersionedTables_EveryRecordCarriesAVersioningTag` counts them.
+
 ## dbo.RowHeapTable and dbo.RowClusteredTable
 
 A heap and a clustered table (primary key `id`) with `DATA_COMPRESSION = ROW`. Both hold the columns and the

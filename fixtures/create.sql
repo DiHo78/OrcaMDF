@@ -461,3 +461,70 @@ GO
 DBCC TRACEON (661, -1) WITH NO_INFOMSGS;
 DELETE FROM dbo.GhostTable WHERE id % 4 = 0;
 GO
+
+-- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
+-- versioning tag. The setting is switched on after all other tables are written, so that their records
+-- stay as they are, and off again afterwards; the records keep their tags.
+USE master;
+ALTER DATABASE OrcaFixture SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
+GO
+
+USE OrcaFixture;
+GO
+
+CREATE TABLE dbo.RcsiTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_varchar varchar(100) NOT NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (500) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.RcsiTable
+SELECT n, n * 13, 'before ' + CAST(n AS varchar(10))
+FROM numbers;
+
+UPDATE dbo.RcsiTable
+SET c_int = id * 17, c_varchar = 'updated ' + CAST(id AS varchar(10))
+WHERE id % 2 = 0;
+GO
+
+USE master;
+ALTER DATABASE OrcaFixture SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;
+GO
+
+-- dbo.AdrTable, from SQL Server 2019 on: the rows of dbo.RcsiTable, written with accelerated database
+-- recovery on, which tags every record it writes as well.
+IF CAST(SERVERPROPERTY('ProductMajorVersion') AS int) >= 15
+	EXEC ('ALTER DATABASE OrcaFixture SET ACCELERATED_DATABASE_RECOVERY = ON WITH ROLLBACK IMMEDIATE');
+GO
+
+USE OrcaFixture;
+GO
+
+IF CAST(SERVERPROPERTY('ProductMajorVersion') AS int) >= 15
+BEGIN
+	CREATE TABLE dbo.AdrTable (
+		id int NOT NULL PRIMARY KEY CLUSTERED,
+		c_int int NOT NULL,
+		c_varchar varchar(100) NOT NULL
+	);
+
+	EXEC ('
+		WITH numbers AS (
+			SELECT TOP (500) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+			FROM sys.all_columns
+		)
+		INSERT INTO dbo.AdrTable
+		SELECT n, n * 13, ''before '' + CAST(n AS varchar(10))
+		FROM numbers;
+
+		UPDATE dbo.AdrTable
+		SET c_int = id * 17, c_varchar = ''updated '' + CAST(id AS varchar(10))
+		WHERE id % 2 = 0;
+	');
+END;
+GO
