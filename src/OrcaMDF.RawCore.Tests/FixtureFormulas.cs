@@ -201,7 +201,8 @@ namespace OrcaMDF.Tests
 			{
 				["id"] = n,
 				["c_int"] = n * 7,
-				["c_varchar"] = n % 5 == 0 ? "long " + n + " " + new string('f', 500 + n % 100) : "short " + n
+				["c_varchar"] = n % 5 == 0 ? "long " + n + " " + new string('f', 500 + n % 100) : "short " + n,
+				["c_tail"] = n % 3 == 0 ? null : n % 2 == 0 ? "" : "tail " + n
 			};
 		}
 

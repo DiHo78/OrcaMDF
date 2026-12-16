@@ -417,16 +417,20 @@ GO
 CREATE TABLE dbo.ForwardedTable (
 	id int NOT NULL,
 	c_int int NOT NULL,
-	c_varchar varchar(1000) NOT NULL
+	c_varchar varchar(1000) NOT NULL,
+	c_tail varchar(100) NULL
 );
 GO
 
+-- c_tail is the last variable-length column, NULL or empty in some rows: a forwarded record leaves out
+-- trailing empty variable-length columns, and its back pointer takes their place.
 WITH numbers AS (
 	SELECT TOP (500) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
 	FROM sys.all_columns
 )
 INSERT INTO dbo.ForwardedTable
-SELECT n, n * 7, 'short ' + CAST(n AS varchar(10))
+SELECT n, n * 7, 'short ' + CAST(n AS varchar(10)),
+	CASE WHEN n % 3 = 0 THEN NULL WHEN n % 2 = 0 THEN '' ELSE 'tail ' + CAST(n AS varchar(10)) END
 FROM numbers
 ORDER BY n;
 

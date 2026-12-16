@@ -707,7 +707,7 @@ namespace OrcaMDF.Read.Tests
 			Assert.AreEqual(2, read.Report.RowsFailed);
 		}
 
-		// The values of the record in the given slot, decoded as a row of the table.
+		// The values of the forwarded record in the given slot, decoded as a row of the table.
 		private static Row ReadRecord(byte[] file, int pageID, short slot, string tableName)
 		{
 			var source = new MemoryPageSource(file);
@@ -716,7 +716,7 @@ namespace OrcaMDF.Read.Tests
 			short offset = page.SlotArray.ElementAt(slot);
 			var record = new RawCore.Records.RawPrimaryRecord(new ArrayDelimiter<byte>(page.Bytes, offset, page.Bytes.Length - offset));
 
-			return new Row(table.Columns, RecordDecoder.Decode(record, table, null, null));
+			return new Row(table.Columns, RecordDecoder.Decode(record, table, null, null, forwarded: true));
 		}
 
 		// A record of a heap; for a forwarding stub, Target is the slot it points to. FileOffset is where it starts in the file.

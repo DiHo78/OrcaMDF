@@ -137,8 +137,9 @@ others are in the row. The test `OverflowTable_HasInRowAndRowOverflowValuesInEve
 
 ## dbo.ForwardedTable
 
-A heap with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(1000)`, all NOT NULL. The rows
-are inserted with `c_varchar` = `short ` + n; then the rows with n mod 5 = 0 are updated to the longer value. The
+A heap with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(1000)`, all NOT NULL, and
+`c_tail varchar(100) NULL`. The rows are inserted with `c_varchar` = `short ` + n; then the rows with n mod 5 = 0
+are updated to the longer value. The
 full pages leave no room for most of them, so SQL Server moves those rows to other pages and leaves a forwarding
 stub in their place: 98 of the 100 in each fixture.
 
@@ -147,6 +148,10 @@ stub in their place: 98 of the 100 in each fixture.
 | `id` | n |
 | `c_int` | n × 7 |
 | `c_varchar` | n mod 5 = 0: `long ` + n + ` ` + (500 + n mod 100) × `f`; else `short ` + n |
+| `c_tail` | NULL when n mod 3 = 0; else empty when n mod 2 = 0; else `tail ` + n |
+
+`c_tail` is the last variable-length column. A forwarded record leaves out trailing empty variable-length
+columns, so its back pointer to the forwarding stub takes their place.
 
 ## dbo.GhostTable
 
