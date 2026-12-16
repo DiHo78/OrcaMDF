@@ -41,6 +41,8 @@ using (var reader = DataFileReader.Open("Sales.mdf"))
 
 Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes cannot be decoded with certainty), ```UnsupportedType``` or ```LobMissing```. A value is given only with ```Ok```. An ```xml``` value is given as its XML text, a ```sql_variant``` value as a ```VariantValue``` with its base type, e.g. ```decimal(18,4)```, and its value. ```LobMissing``` marks an off-row value whose LOB or row-overflow pages are missing, belong to another table or allocation unit, or link in a loop. The report of a table counts pages read, rows read, rows failed and the values per status per column, once the rows have been enumerated. The transaction log is not applied, so the rows can be transactionally inconsistent. The engine reads its pages through ```IPageSource```; ```DataFilePageSource``` reads them from data files.
 
+```DataFileReader.Open``` takes all data files of a database, the primary ```.mdf``` and the ```.ndf``` files, in any order. ```DataFileIDs``` lists the data files the database's catalog names, ```MissingFileIDs``` those that were not opened. A table with pages in a missing file gives the rows on its other pages; its report counts the pages it cannot read in ```PagesMissing```, which may hold rows. The primary file is always needed.
+
 ### Compatibility matrix
 
 Based on the tests against the files in ```fixtures/```, which SQL Server wrote. **verified**: a test reads it and compares every value with its formula. **unsupported**: the read API does not decode it; a column of an unsupported type comes back as ```UnsupportedType```. **untested**: the code may handle it, but no test proves it. **not applicable**: the version does not have the feature. SQL Server 2016 is untested, as Microsoft publishes no Linux image for it.
@@ -77,7 +79,10 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | records with the 14-byte versioning tag written under read committed snapshot isolation (RCSI), in an uncompressed clustered index | untested | verified | verified | verified | verified |
 | records with the versioning tag written under accelerated database recovery (ADR), in an uncompressed clustered index | not applicable | not applicable | verified | verified | verified |
 | versioning tags under snapshot isolation, in heaps and in compressed tables | untested | untested | untested | untested | untested |
-| several data files, partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
+| several data files in several filegroups: a table in a secondary filegroup, a table spread over two files | untested | verified | verified | verified | verified |
+| a database opened without one of its secondary files: the reader names the missing file, tables in the other files are read in full, a table with pages in it gives the rows in the files present | untested | verified | verified | verified | verified |
+| a database opened without its primary file, which holds the catalog | unsupported | unsupported | unsupported | unsupported | unsupported |
+| partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
 
 Database
 --------

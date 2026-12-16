@@ -40,10 +40,34 @@ namespace OrcaMDF.Read
 		private const int GamInterval = 511232;
 
 		private readonly IPageSource source;
+		private readonly Dictionary<short, bool> files = new();
 
 		public Pages(IPageSource source)
 		{
 			this.source = source;
+		}
+
+		/// <summary>
+		/// Whether the page source holds the data file, i.e. can give its first page.
+		/// </summary>
+		public bool HasFile(short fileID)
+		{
+			if (!files.TryGetValue(fileID, out bool present))
+			{
+				try
+				{
+					source.GetPage(fileID, 0);
+					present = true;
+				}
+				catch (Exception e) when (e is ArgumentException or IOException)
+				{
+					present = false;
+				}
+
+				files[fileID] = present;
+			}
+
+			return present;
 		}
 
 		public DataPage Get(PagePointer pointer)
@@ -58,9 +82,10 @@ namespace OrcaMDF.Read
 
 		/// <summary>
 		/// Follows the next-page links of one index level, starting at the given page.
-		/// A link back to a page already read means the file is damaged.
+		/// A link back to a page already read means the file is damaged. A link into a data file the page
+		/// source does not hold ends the chain; missing, if given, gets the page.
 		/// </summary>
-		public IEnumerable<DataPage> Linked(PagePointer first)
+		public IEnumerable<DataPage> Linked(PagePointer first, Action<PagePointer> missing = null)
 		{
 			var pointer = first;
 			var visited = new HashSet<PagePointer>();
@@ -70,6 +95,12 @@ namespace OrcaMDF.Read
 				if (!visited.Add(pointer))
 					throw new InvalidDataException("The page chain from " + first + " loops back to " + pointer + ".");
 
+				if (missing != null && !HasFile(pointer.FileID))
+				{
+					missing(pointer);
+					yield break;
+				}
+
 				var page = Get(pointer);
 				yield return page;
 
@@ -78,11 +109,13 @@ namespace OrcaMDF.Read
 		}
 
 		/// <summary>
-		/// Returns the data pages of an allocation unit, found through its IAM chain.
+		/// Returns the data pages of an allocation unit, found through its IAM chain. The pages it allocates
+		/// in data files the page source does not hold are passed to missing, if given, and are not read;
+		/// an IAM page in such a file ends the chain.
 		/// </summary>
-		public IEnumerable<DataPage> DataPages(PagePointer firstIam, long allocationUnitID)
+		public IEnumerable<DataPage> DataPages(PagePointer firstIam, long allocationUnitID, Action<PagePointer> missing = null)
 		{
-			foreach (var iam in Linked(firstIam))
+			foreach (var iam in Linked(firstIam, missing))
 			{
 				var records = iam.Records.ToList();
 				byte[] header = records[0].FixedLengthData.ToArray();
@@ -106,6 +139,12 @@ namespace OrcaMDF.Read
 
 				foreach (var pointer in pointers)
 				{
+					if (missing != null && !HasFile(pointer.FileID))
+					{
+						missing(pointer);
+						continue;
+					}
+
 					var page = Get(pointer);
 
 					if (page.Header.Type == PageType.Data && AllocationUnitID(page.Header) == allocationUnitID)
