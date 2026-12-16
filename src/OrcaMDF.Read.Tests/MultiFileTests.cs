@@ -108,6 +108,26 @@ namespace OrcaMDF.Read.Tests
 			}
 		}
 
+		// The first IAM page of SpreadTable is in file 4; the link to the IAM page in file 5 is on it, so
+		// without file 4 the chain ends there: the rows in file 5 are neither read nor counted.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_WithoutTheSpreadFileOfTheFirstIam_EndsTheIamChain(string version)
+		{
+			using (var reader = DataFileReader.Open(Paths(version, without: "OrcaMultiFile_spread1.ndf")))
+			{
+				CollectionAssert.AreEqual(new short[] { 4 }, reader.MissingFileIDs);
+
+				AssertReadInFull(reader, version, "PrimaryTable");
+				AssertReadInFull(reader, version, "SecondTable");
+
+				var read = reader.ReadTable("SpreadTable");
+				CollectionAssert.IsEmpty(read.Rows.ToList());
+				Assert.AreEqual(0, read.Report.PagesRead);
+				Assert.AreEqual(1, read.Report.PagesMissing);
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
 		[TestCaseSource(nameof(Versions))]
 		public void ReadTable_WithoutTheFileOfAFilegroup_ReadsNoRowsOfItsTable(string version)
 		{
