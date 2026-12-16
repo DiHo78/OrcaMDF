@@ -43,7 +43,7 @@ Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes 
 
 ### Compatibility matrix
 
-Based on the tests against the files in ```fixtures/```, which SQL Server wrote. **verified**: a test reads it and compares every value with its formula. **unsupported**: the read API does not decode it; a column of an unsupported type comes back as ```UnsupportedType```. **untested**: the code may handle it, but no test proves it. SQL Server 2016 is untested, as Microsoft publishes no Linux image for it.
+Based on the tests against the files in ```fixtures/```, which SQL Server wrote. **verified**: a test reads it and compares every value with its formula. **unsupported**: the read API does not decode it; a column of an unsupported type comes back as ```UnsupportedType```. **untested**: the code may handle it, but no test proves it. **not applicable**: the version does not have the feature. SQL Server 2016 is untested, as Microsoft publishes no Linux image for it.
 
 | Feature | 2016 | 2017 | 2019 | 2022 | 2025 |
 | --- | --- | --- | --- | --- | --- |
@@ -68,7 +68,9 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | forwarded records in uncompressed heaps, each row read once through its forwarding stub | untested | verified | verified | verified | verified |
 | damaged forwarding stubs (pointing to themselves, to another stub, to the forwarded record of another stub, past the end of the file, into another table) and forwarded records without a stub, which count as failed rows | untested | verified | verified | verified | verified |
 | ghost records (deleted rows) in uncompressed tables, which are left out | untested | verified | verified | verified | verified |
-| versioning tags (RCSI, snapshot isolation, ADR) | untested | untested | untested | untested | untested |
+| records with the 14-byte versioning tag written under read committed snapshot isolation (RCSI), in an uncompressed clustered index | untested | verified | verified | verified | verified |
+| records with the versioning tag written under accelerated database recovery (ADR), in an uncompressed clustered index | not applicable | not applicable | verified | verified | verified |
+| versioning tags under snapshot isolation, in heaps and in compressed tables | untested | untested | untested | untested | untested |
 | several data files, partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
 
 Database

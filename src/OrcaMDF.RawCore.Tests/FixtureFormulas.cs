@@ -227,6 +227,30 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		public const int VersionedRowCount = 500;
+
+		/// <summary>
+		/// The tables whose records carry a versioning tag in the fixture of the given version: dbo.AdrTable
+		/// exists from SQL Server 2019 on, which brought accelerated database recovery.
+		/// </summary>
+		public static string[] VersionedTables(string version)
+		{
+			return version == "2017" ? new[] { "RcsiTable" } : new[] { "AdrTable", "RcsiTable" };
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.RcsiTable and dbo.AdrTable, after the update.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedVersionedTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n % 2 == 0 ? n * 17 : n * 13,
+				["c_varchar"] = (n % 2 == 0 ? "updated " : "before ") + n
+			};
+		}
+
 		// "ABC...Z" repeated, from letter n mod 26.
 		private static string LobChars(int n, int length)
 		{

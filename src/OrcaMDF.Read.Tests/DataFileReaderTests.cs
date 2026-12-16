@@ -48,7 +48,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(12, second.Tables.Count);
+						Assert.AreEqual(12 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,7 +77,8 @@ namespace OrcaMDF.Read.Tests
 			{
 				CollectionAssert.AreEqual(
 					new[] { "ClusteredTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
-						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable" },
+						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable" }
+						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
 					reader.Tables.Select(x => x.Name));
 
 				foreach (var table in reader.Tables.Where(x => Tables.Contains(x.Name)))
@@ -558,6 +559,48 @@ namespace OrcaMDF.Read.Tests
 				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_datetime2"]);
 				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_nvarchar"]);
 			}
+		}
+
+		private static IEnumerable<TestCaseData> VersionedTableCases()
+		{
+			return Versions.SelectMany(version => FixtureFormulas.VersionedTables(version).Select(table => new TestCaseData(version, table)));
+		}
+
+		[TestCaseSource(nameof(VersionedTableCases))]
+		public void ReadTable_VersionedTables_EveryValueMatchesItsFormula(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToList();
+
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.VersionedRowCount), rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+					foreach (var expected in FixtureFormulas.ExpectedVersionedTable((int)row["id"].Value))
+						Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		// The fixture is only a test of versioning tags if the records in the file carry them: status byte A,
+		// bit 6. Every row was written with the setting on.
+		[TestCaseSource(nameof(VersionedTableCases))]
+		public void VersionedTables_EveryRecordCarriesAVersioningTag(string version, string tableName)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
+			var statusBytes = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID)
+				.SelectMany(page => page.SlotArray.Select(offset => page.Bytes[offset]))
+				.ToList();
+
+			int tagged = statusBytes.Count(x => (x & 0x40) != 0);
+			TestContext.Out.WriteLine(version + " " + tableName + ": " + tagged + " of " + statusBytes.Count + " records tagged");
+
+			Assert.AreEqual(FixtureFormulas.VersionedRowCount, statusBytes.Count);
+			Assert.AreEqual(FixtureFormulas.VersionedRowCount, tagged);
 		}
 
 		// A forwarded record is read through the forwarding stub that points to it; one that no stub points
