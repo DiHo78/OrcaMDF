@@ -99,23 +99,12 @@ namespace OrcaMDF.Read
 			{
 				Report.PagesRead++;
 
-				foreach (var record in page.Records)
+				var records = table.Compression == Compression.Row ? DecodeRowCompressed(page) : Decode(page, lobs);
+
+				// A record that cannot be read is null.
+				foreach (var values in records)
 				{
-					// Ghost records are deleted rows. A forwarding stub points to a forwarded record,
-					// which holds the row but is not read yet.
-					if (record.Type == RecordType.Forwarded)
-						Report.RowsFailed++;
-
-					if (record is not RawPrimaryRecord primary)
-						continue;
-
-					ColumnValue[] values;
-
-					try
-					{
-						values = RecordDecoder.Decode(primary, table, lobs);
-					}
-					catch (Exception)
+					if (values == null)
 					{
 						Report.RowsFailed++;
 						continue;
@@ -127,6 +116,42 @@ namespace OrcaMDF.Read
 
 					yield return new Row(table.Columns, values);
 				}
+			}
+		}
+
+		private IEnumerable<ColumnValue[]> Decode(DataPage page, LobReader lobs)
+		{
+			foreach (var record in page.Records)
+			{
+				// Ghost records are deleted rows. A forwarding stub points to a forwarded record,
+				// which holds the row but is not read yet.
+				if (record.Type == RecordType.Forwarded)
+					yield return null;
+
+				if (record is not RawPrimaryRecord primary)
+					continue;
+
+				yield return TryDecode(() => RecordDecoder.Decode(primary, table, lobs));
+			}
+		}
+
+		// Only primary records are verified in the CD format; any other record, e.g. a ghost or forwarded
+		// record, counts as failed.
+		private IEnumerable<ColumnValue[]> DecodeRowCompressed(DataPage page)
+		{
+			foreach (short offset in page.SlotArray)
+				yield return TryDecode(() => RecordDecoder.Decode(CompressedRecord.Parse(page.Bytes, offset), table));
+		}
+
+		private static ColumnValue[] TryDecode(Func<ColumnValue[]> decode)
+		{
+			try
+			{
+				return decode();
+			}
+			catch (Exception)
+			{
+				return null;
 			}
 		}
 	}

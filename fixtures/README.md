@@ -107,3 +107,15 @@ Every value of row n has the same length L in bytes, but `c_nvarcharmax` of row 
 
 The `id`, `c_text`, `c_ntext` and `c_image` columns of dbo.LobTable, with `text in row` off: every non-NULL
 value is stored off-row behind a 16-byte text pointer.
+
+## dbo.RowHeapTable and dbo.RowClusteredTable
+
+A heap and a clustered table (primary key `id`) with `DATA_COMPRESSION = ROW`. Both hold the columns and the
+1000 rows of dbo.ClusteredTable, then 24 NULL-able bit columns `c_bit_1` to `c_bit_24`, so that a record
+has 35 columns, i.e. two clusters of up to 30 columns:
+
+- `c_bit_k`: NULL when (n + k) mod 7 = 0, else bit (k − 1) mod 10 of n, i.e. (n / 2^((k − 1) mod 10)) mod 2.
+
+ROW compression stores a value of up to 8 bytes in the record's short data region and a longer one in its
+long data region. `c_decimal`, `c_varchar` and `c_nvarchar` have values in both; `c_guid`, always 16 bytes,
+only in the long one. `c_nvarchar` is stored with Unicode compression.

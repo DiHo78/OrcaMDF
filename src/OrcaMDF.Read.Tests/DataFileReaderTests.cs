@@ -12,6 +12,7 @@ namespace OrcaMDF.Read.Tests
 	{
 		private static readonly string[] Versions = FixtureFormulas.Versions;
 		private static readonly string[] Tables = FixtureFormulas.Tables;
+		private static readonly string[] RowTables = FixtureFormulas.RowTables;
 
 		private static string FixturePath(string version)
 		{
@@ -42,7 +43,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(5, second.Tables.Count);
+						Assert.AreEqual(7, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -69,7 +70,8 @@ namespace OrcaMDF.Read.Tests
 		{
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
-				CollectionAssert.AreEqual(new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable" },
+				CollectionAssert.AreEqual(
+					new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable", "RowClusteredTable", "RowHeapTable" },
 					reader.Tables.Select(x => x.Name));
 
 				foreach (var table in reader.Tables.Where(x => Tables.Contains(x.Name)))
@@ -115,6 +117,34 @@ namespace OrcaMDF.Read.Tests
 
 					Assert.AreEqual(new ColumnValue(FixtureFormulas.ExpectedDateTime2(n), ValueStatus.Ok), rows[n]["c_datetime2"], "row " + n);
 				}
+			}
+		}
+
+		[Test]
+		public void ReadTable_RowCompressedTables_EveryValueMatchesItsFormula(
+			[ValueSource(nameof(Versions))] string version,
+			[ValueSource(nameof(RowTables))] string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var columns = reader.Tables.Single(x => x.Name == tableName).Columns;
+				Assert.AreEqual(11 + FixtureFormulas.RowTableBitColumns, columns.Count);
+				CollectionAssert.AreEqual(
+					Enumerable.Range(1, FixtureFormulas.RowTableBitColumns).Select(k => "c_bit_" + k + " bit"),
+					columns.Skip(11).Select(x => x.ToString()));
+
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.RowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.RowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedRowTable(n))
+						AssertValue(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
+
+				Assert.AreEqual(AllocationUnit(version, tableName).GetProperty("dataPages").GetInt64(), read.Report.PagesRead);
+				Assert.AreEqual(FixtureFormulas.RowCount, read.Report.RowsRead);
+				Assert.AreEqual(0, read.Report.RowsFailed);
 			}
 		}
 

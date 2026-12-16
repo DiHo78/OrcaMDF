@@ -18,6 +18,20 @@ namespace OrcaMDF.Read
 	}
 
 	/// <summary>
+	/// A page with its bytes, which RawPage keeps internal.
+	/// </summary>
+	internal class DataPage : RawPage
+	{
+		public byte[] Bytes { get; }
+
+		public DataPage(int pageID, byte[] bytes)
+			: base(pageID, bytes)
+		{
+			Bytes = bytes;
+		}
+	}
+
+	/// <summary>
 	/// Finds the pages of an allocation unit.
 	/// </summary>
 	internal class Pages
@@ -32,9 +46,9 @@ namespace OrcaMDF.Read
 			this.source = source;
 		}
 
-		public RawPage Get(PagePointer pointer)
+		public DataPage Get(PagePointer pointer)
 		{
-			return new RawPage(pointer.PageID, GetBytes(pointer));
+			return new DataPage(pointer.PageID, GetBytes(pointer));
 		}
 
 		public byte[] GetBytes(PagePointer pointer)
@@ -46,7 +60,7 @@ namespace OrcaMDF.Read
 		/// Follows the next-page links of one index level, starting at the given page.
 		/// A link back to a page already read means the file is damaged.
 		/// </summary>
-		public IEnumerable<RawPage> Linked(PagePointer first)
+		public IEnumerable<DataPage> Linked(PagePointer first)
 		{
 			var pointer = first;
 			var visited = new HashSet<PagePointer>();
@@ -66,7 +80,7 @@ namespace OrcaMDF.Read
 		/// <summary>
 		/// Returns the data pages of an allocation unit, found through its IAM chain.
 		/// </summary>
-		public IEnumerable<RawPage> DataPages(PagePointer firstIam, long allocationUnitID)
+		public IEnumerable<DataPage> DataPages(PagePointer firstIam, long allocationUnitID)
 		{
 			foreach (var iam in Linked(firstIam))
 			{
