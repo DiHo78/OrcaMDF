@@ -190,6 +190,43 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		public const int ForwardedRowCount = 500;
+
+		/// <summary>
+		/// Every column of row n of dbo.ForwardedTable, after the update.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedForwardedTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n * 7,
+				["c_varchar"] = n % 5 == 0 ? "long " + n + " " + new string('f', 500 + n % 100) : "short " + n,
+				["c_tail"] = n % 3 == 0 ? null : n % 2 == 0 ? "" : "tail " + n
+			};
+		}
+
+		public const int GhostRowCount = 1000;
+
+		/// <summary>Row n of dbo.GhostTable was deleted.</summary>
+		public static bool IsGhost(int n)
+		{
+			return n % 4 == 0;
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.GhostTable.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedGhostTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n * 11,
+				["c_varchar"] = "ghost " + n
+			};
+		}
+
 		// "ABC...Z" repeated, from letter n mod 26.
 		private static string LobChars(int n, int length)
 		{

@@ -25,6 +25,12 @@ script and the container.
 - `productVersion`: `SERVERPROPERTY('ProductVersion')`.
 - `databaseVersion`: the internal database version, `DATABASEPROPERTYEX('OrcaFixture', 'Version')`.
   The boot page (page 9) stores it in bytes 0-1 of its record.
+- `ghostRecords`: the ghost records of dbo.GhostTable, `ghost_record_count` from
+  `sys.dm_db_index_physical_stats` at the leaf level. The test `GhostTable_HoldsTheGhostRecordsTheMetadataNames`
+  counts the ghost data records on the table's pages in the `.mdf` file against it.
+- `forwardedRecords`: the forwarded records of dbo.ForwardedTable, `forwarded_record_count` from
+  `sys.dm_db_index_physical_stats`. The test `ForwardedTable_HoldsTheForwardedRecordsSqlServerCounted` counts
+  the forwarding stubs and forwarded records in the `.mdf` file against it.
 - `allocationUnits`: one entry per allocation unit of each table, from `sys.allocation_units`, with
   `allocationUnitId`, `type`, `objectId`, `indexId`, `rows` and the page counts. A page belongs to an
   allocation unit when `m_indexId << 48 | m_objId << 16` from its header equals the `allocationUnitId`.
@@ -128,6 +134,31 @@ values to row-overflow pages. Column k = 1 to 4, in that order, of row n has the
 
 In each fixture, 35, 34, 36 and 31 values of the four columns, in that order, are row-overflow values; the
 others are in the row. The test `OverflowTable_HasInRowAndRowOverflowValuesInEveryColumn` counts them.
+
+## dbo.ForwardedTable
+
+A heap with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(1000)`, all NOT NULL, and
+`c_tail varchar(100) NULL`. The rows are inserted with `c_varchar` = `short ` + n; then the rows with n mod 5 = 0
+are updated to the longer value. The
+full pages leave no room for most of them, so SQL Server moves those rows to other pages and leaves a forwarding
+stub in their place: 98 of the 100 in each fixture.
+
+| Column | Value |
+| --- | --- |
+| `id` | n |
+| `c_int` | n × 7 |
+| `c_varchar` | n mod 5 = 0: `long ` + n + ` ` + (500 + n mod 100) × `f`; else `short ` + n |
+| `c_tail` | NULL when n mod 3 = 0; else empty when n mod 2 = 0; else `tail ` + n |
+
+`c_tail` is the last variable-length column. A forwarded record leaves out trailing empty variable-length
+columns, so its back pointer to the forwarding stub takes their place.
+
+## dbo.GhostTable
+
+A clustered table (primary key `id`) with 1000 rows, n = 1 to 1000: `id int`, `c_int int` = n × 11 and
+`c_varchar varchar(100)` = `ghost ` + n, all NOT NULL. The rows with n mod 4 = 0 are deleted with trace flag 661
+on, which turns off the ghost cleanup task, so they stay on their pages as 250 ghost records until the database
+goes offline. The other 750 rows are live.
 
 ## dbo.RowHeapTable and dbo.RowClusteredTable
 

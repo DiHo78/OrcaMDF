@@ -7,6 +7,15 @@ DECLARE @json nvarchar(max) = (
 		CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)) AS productVersion,
 		CAST(DATABASEPROPERTYEX('OrcaFixture', 'Version') AS int) AS databaseVersion,
 		(
+			SELECT SUM(ghost_record_count)
+			FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('dbo.GhostTable'), 1, NULL, 'DETAILED')
+			WHERE index_level = 0
+		) AS ghostRecords,
+		(
+			SELECT SUM(forwarded_record_count)
+			FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('dbo.ForwardedTable'), 0, NULL, 'DETAILED')
+		) AS forwardedRecords,
+		(
 			SELECT
 				t.name AS [table],
 				t.object_id AS objectId,

@@ -18,9 +18,13 @@ namespace OrcaMDF.Read
 		// Fixed-length data starts after the status bytes and the 2-byte null bitmap offset.
 		private const int RecordHeaderLength = 4;
 
-		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table, LobReader lobs, LobReader rowOverflow)
+		/// <param name="forwarded">The record is a forwarded record, whose last variable-length entry is its
+		/// back pointer and holds no column value.</param>
+		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table, LobReader lobs, LobReader rowOverflow, bool forwarded = false)
 		{
 			byte[] fixedData = record.FixedLengthData.ToArray();
+			var values = record.VariableLengthOffsetValues;
+			int valueCount = (values?.Count ?? 0) - (forwarded ? 1 : 0);
 
 			return table.Columns.Select(column =>
 			{
@@ -40,11 +44,10 @@ namespace OrcaMDF.Read
 				// A negative offset is the 1-based index into the variable-length offset array. Trailing
 				// entries can be missing from the record; such a value is empty, or NULL by the null bitmap.
 				int index = -column.LeafOffset - 1;
-				var values = record.VariableLengthOffsetValues;
-				byte[] bytes = values != null && index < values.Count ? values[index].ToArray() : Array.Empty<byte>();
+				byte[] bytes = index < valueCount ? values[index].ToArray() : Array.Empty<byte>();
 
 				// The high bit of the offset marks a complex column, e.g. a pointer to the value's LOB pages.
-				if (values != null && index < values.Count && record.VariableLengthOffsetArray[index] < 0)
+				if (index < valueCount && record.VariableLengthOffsetArray[index] < 0)
 					return DecodeComplex(column, bytes, lobs, rowOverflow);
 
 				return DecodeVariable(column, bytes);

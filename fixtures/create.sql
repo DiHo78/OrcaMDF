@@ -411,3 +411,53 @@ SELECT
 	SUBSTRING(@bytes, n * 4 % 256 + 1, len4)
 FROM lengths;
 GO
+
+-- dbo.ForwardedTable: a heap whose rows with n mod 5 = 0 are updated to longer values after the insert. The
+-- pages are full, so SQL Server moves most of these rows to other pages and leaves a forwarding stub behind.
+CREATE TABLE dbo.ForwardedTable (
+	id int NOT NULL,
+	c_int int NOT NULL,
+	c_varchar varchar(1000) NOT NULL,
+	c_tail varchar(100) NULL
+);
+GO
+
+-- c_tail is the last variable-length column, NULL or empty in some rows: a forwarded record leaves out
+-- trailing empty variable-length columns, and its back pointer takes their place.
+WITH numbers AS (
+	SELECT TOP (500) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.ForwardedTable
+SELECT n, n * 7, 'short ' + CAST(n AS varchar(10)),
+	CASE WHEN n % 3 = 0 THEN NULL WHEN n % 2 = 0 THEN '' ELSE 'tail ' + CAST(n AS varchar(10)) END
+FROM numbers
+ORDER BY n;
+
+UPDATE dbo.ForwardedTable
+SET c_varchar = 'long ' + CAST(id AS varchar(10)) + ' ' + REPLICATE('f', 500 + id % 100)
+WHERE id % 5 = 0;
+GO
+
+-- dbo.GhostTable: rows with n mod 4 = 0 are deleted, and stay on their pages as ghost records, as trace flag
+-- 661 turns off the ghost cleanup task until the database is taken offline. It is the last table, so that
+-- the trace flag does not touch the others.
+CREATE TABLE dbo.GhostTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_varchar varchar(100) NOT NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (1000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.GhostTable
+SELECT n, n * 11, 'ghost ' + CAST(n AS varchar(10))
+FROM numbers;
+GO
+
+DBCC TRACEON (661, -1) WITH NO_INFOMSGS;
+DELETE FROM dbo.GhostTable WHERE id % 4 = 0;
+GO
