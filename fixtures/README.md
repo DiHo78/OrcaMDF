@@ -1,8 +1,9 @@
 # Test fixtures
 
 Data files written by a real SQL Server, one folder per version: `2017`, `2019`, `2022`, `2025`.
-Each holds `OrcaFixture.mdf`, taken offline after a `CHECKPOINT`, and `metadata.json`.
-The tests in `src/OrcaMDF.RawCore.Tests/SqlServerFixtureTests.cs` read them; they need no Docker.
+Each holds two databases, taken offline after a `CHECKPOINT`: `OrcaFixture.mdf` with `metadata.json`, and the
+multi-file database `OrcaMultiFile` (see below) with `multifile.json`.
+The tests in `src/OrcaMDF.RawCore.Tests` and `src/OrcaMDF.Read.Tests` read them; they need no Docker.
 
 ## Regenerate
 
@@ -18,6 +19,7 @@ container, through `docker exec`. The SA password is generated per run and stays
 script and the container.
 
 `create.sql` creates the database with an 8 MB data file, the smallest the `model` database allows.
+`create-multifile.sql` creates `OrcaMultiFile` with an 8 MB primary file and three secondary files of 1 MB.
 
 ## metadata.json
 
@@ -264,3 +266,24 @@ the 1000 rows of dbo.ClusteredTable, then:
 The shared prefix and the repeated values give the pages of rows 1 to 500 an anchor record and a dictionary;
 the pages of rows 501 to 1000, filled with `c_noise`, have none. In each fixture, each table has 8 pages
 with both and 25 (clustered) or 26 (heap) pages without.
+
+## OrcaMultiFile
+
+A second database of four data files: `OrcaMultiFile.mdf` (file id 1, filegroup PRIMARY, 8 MB),
+`OrcaMultiFile_second.ndf` (file id 3, filegroup SecondGroup, 1 MB), and `OrcaMultiFile_spread1.ndf` and
+`OrcaMultiFile_spread2.ndf` (file ids 4 and 5, filegroup SpreadGroup, 1 MB each). File id 2 is the log, which is
+not kept. `create-multifile.sql` creates it, `metadata-multifile.sql` writes `multifile.json`:
+
+- `files`: the data files, with `fileId`, `name` and `filegroup`, from `sys.database_files`.
+- `dataPages`: per table and file, the data pages SQL Server allocated, from `sys.dm_db_database_page_allocations`.
+
+Three clustered tables (primary key `id`), n = 1 to the row count:
+
+| Table | Filegroup | Rows | Columns |
+| --- | --- | --- | --- |
+| `dbo.PrimaryTable` | PRIMARY | 100 | `c_varchar varchar(100)` = `primary ` + n |
+| `dbo.SecondTable` | SecondGroup | 300 | `c_int int` = n × 3, `c_varchar varchar(100)` = `second ` + n |
+| `dbo.SpreadTable` | SpreadGroup | 2000 | `c_int int` = n × 5, `c_varchar varchar(200)` = `spread ` + n + ` ` + 150 × `s` |
+
+SQL Server gives the extents of dbo.SpreadTable to the two files of SpreadGroup in turn: in each fixture, 24 of its
+data pages lie in file 4 and 22 in file 5.

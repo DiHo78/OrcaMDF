@@ -19,6 +19,7 @@ namespace OrcaMDF.Read
 		// The allocation unit of sys.sysrowsets is fixed: object id 5, index id 0.
 		private const long SysRowsetsAllocationUnitID = 5L << 16;
 
+		private const int SysPruFilesID = 24;
 		private const int SysSchObjsID = 34;
 		private const int SysColParsID = 41;
 		private const int SysRsColsID = 3;
@@ -45,6 +46,14 @@ namespace OrcaMDF.Read
 			RawType.SmallInt("fgidfs"),
 			RawType.BigInt("rcrows"),
 			RawType.TinyInt("cmprlevel")
+		};
+
+		private static readonly IRawType[] sysprufiles = {
+			RawType.Int("dbfragid"),
+			RawType.Int("fileid"),
+			RawType.Int("grpid"),
+			RawType.Int("status"),
+			RawType.TinyInt("filetype")
 		};
 
 		private static readonly IRawType[] sysschobjs = {
@@ -85,7 +94,10 @@ namespace OrcaMDF.Read
 			RawType.SmallInt("bitpos")
 		};
 
-		public static IReadOnlyList<TableInfo> ReadTables(Pages pages)
+		/// <summary>
+		/// Reads the user tables, and the file ids of the database's data files, which a table's pages may lie in.
+		/// </summary>
+		public static (IReadOnlyList<TableInfo> Tables, IReadOnlyList<short> DataFileIDs) Read(Pages pages)
 		{
 			var boot = new RawBootPage(pages.Get(new PagePointer(1, 9)));
 
@@ -108,6 +120,13 @@ namespace OrcaMDF.Read
 			{
 				return Rows(DataPages(pages, inRowAllocUnit(objectID, 1)), schema);
 			}
+
+			// filetype 0 is a data file, 1 the log.
+			var dataFileIDs = baseTable(SysPruFilesID, sysprufiles)
+				.Where(x => (byte)x["filetype"] == 0)
+				.Select(x => (short)(int)x["fileid"])
+				.OrderBy(x => x)
+				.ToList();
 
 			var objects = baseTable(SysSchObjsID, sysschobjs);
 			var columns = baseTable(SysColParsID, syscolpars);
@@ -159,7 +178,7 @@ namespace OrcaMDF.Read
 					allocUnitID(LobData), allocUnitID(RowOverflowData), (Compression)(byte)rowset["cmprlevel"]));
 			}
 
-			return tables;
+			return (tables, dataFileIDs);
 		}
 
 		/// <summary>

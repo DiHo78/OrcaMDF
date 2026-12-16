@@ -86,31 +86,46 @@ generate() {
 		waited=$((waited + 2))
 	done
 
-	# Written by the container's own user, so that sqlcmd can read them.
-	docker exec -i "$container" sh -c 'cat >/tmp/create.sql' <"$here/create.sql"
-	docker exec -i "$container" sh -c 'cat >/tmp/metadata.sql' <"$here/metadata.sql"
+	mkdir -p "$out"
+	database OrcaFixture create.sql metadata.sql metadata.json OrcaFixture.mdf
+	database OrcaMultiFile create-multifile.sql metadata-multifile.sql multifile.json \
+		OrcaMultiFile.mdf OrcaMultiFile_second.ndf OrcaMultiFile_spread1.ndf OrcaMultiFile_spread2.ndf
 
-	sqlcmd -i /tmp/create.sql
-	sqlcmd -d OrcaFixture -Q "CHECKPOINT"
+	cleanup
+}
+
+# Creates one database in the container, writes its metadata and copies its data files to $out.
+# Usage: database <name> <create script> <metadata script> <metadata file> <data file>...
+database() {
+	local name="$1" create="$2" metadataScript="$3" metadataFile="$4"
+	shift 4
+
+	# Written by the container's own user, so that sqlcmd can read them.
+	docker exec -i "$container" sh -c "cat >/tmp/$create" <"$here/$create"
+	docker exec -i "$container" sh -c "cat >/tmp/$metadataScript" <"$here/$metadataScript"
+
+	sqlcmd -i "/tmp/$create"
+	sqlcmd -d "$name" -Q "CHECKPOINT"
 	local metadata
 	# sqlcmd pads the value to the -y width.
-	metadata="$(sqlcmd -d OrcaFixture -h -1 -y 8000 -i /tmp/metadata.sql | sed 's/[[:space:]]*$//')"
+	metadata="$(sqlcmd -d "$name" -h -1 -y 8000 -i "/tmp/$metadataScript" | sed 's/[[:space:]]*$//')"
 	case "$metadata" in
 		'{'*'}') ;;
 		*)
-			echo "Metadata is not one JSON object, or longer than 8000 characters." >&2
+			echo "Metadata of $name is not one JSON object, or longer than 8000 characters." >&2
 			return 1
 			;;
 	esac
-	sqlcmd -Q "ALTER DATABASE OrcaFixture SET OFFLINE WITH ROLLBACK IMMEDIATE"
+	sqlcmd -Q "ALTER DATABASE $name SET OFFLINE WITH ROLLBACK IMMEDIATE"
 
-	mkdir -p "$out"
-	docker cp "$container:/var/opt/mssql/data/OrcaFixture.mdf" "$out/OrcaFixture.mdf.tmp"
-	mv "$out/OrcaFixture.mdf.tmp" "$out/OrcaFixture.mdf"
-	printf '%s\n' "$metadata" >"$out/metadata.json"
-
-	cleanup
-	echo "   wrote $out/OrcaFixture.mdf ($(wc -c <"$out/OrcaFixture.mdf") bytes) and metadata.json"
+	local file
+	for file in "$@"; do
+		docker cp "$container:/var/opt/mssql/data/$file" "$out/$file.tmp"
+		mv "$out/$file.tmp" "$out/$file"
+		echo "   wrote $out/$file ($(wc -c <"$out/$file") bytes)"
+	done
+	printf '%s\n' "$metadata" >"$out/$metadataFile"
+	echo "   wrote $out/$metadataFile"
 }
 
 for version in "${versions[@]}"; do

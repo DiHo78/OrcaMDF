@@ -17,6 +17,15 @@ namespace OrcaMDF.Read
 
 		public IReadOnlyList<TableInfo> Tables { get; }
 
+		/// <summary>The file ids of the database's data files, from its catalog.</summary>
+		public IReadOnlyList<short> DataFileIDs { get; }
+
+		/// <summary>
+		/// The file ids of the database's data files that were not opened. A table with pages in them is read
+		/// in part: see <see cref="TableReport.PagesMissing"/>.
+		/// </summary>
+		public IReadOnlyList<short> MissingFileIDs { get; }
+
 		/// <summary>
 		/// Opens the data files of one database read-only, shared for reading.
 		/// </summary>
@@ -43,7 +52,8 @@ namespace OrcaMDF.Read
 		{
 			this.owned = owned;
 			pages = new Pages(source);
-			Tables = Catalog.ReadTables(pages);
+			(Tables, DataFileIDs) = Catalog.Read(pages);
+			MissingFileIDs = DataFileIDs.Where(x => !pages.HasFile(x)).ToList();
 		}
 
 		public TableRead ReadTable(string name)
@@ -98,7 +108,7 @@ namespace OrcaMDF.Read
 			var rowOverflow = new LobReader(pages, table.RowOverflowAllocationUnitID);
 			var forwarded = new ForwardedRecords();
 
-			foreach (var page in pages.DataPages(table.FirstIam, table.InRowAllocationUnitID))
+			foreach (var page in pages.DataPages(table.FirstIam, table.InRowAllocationUnitID, _ => Report.PagesMissing++))
 			{
 				Report.PagesRead++;
 
@@ -261,6 +271,14 @@ namespace OrcaMDF.Read
 		private readonly Dictionary<string, Dictionary<ValueStatus, long>> values;
 
 		public long PagesRead { get; internal set; }
+
+		/// <summary>
+		/// The pages the table's allocation lists in data files that were not opened, which may hold rows that
+		/// are not read. An IAM page among them ends the IAM chain, whose next link is on it: the pages that it
+		/// and every later IAM page list, also in files that were opened, are neither read nor counted.
+		/// </summary>
+		public long PagesMissing { get; internal set; }
+
 		public long RowsRead { get; internal set; }
 		public long RowsFailed { get; internal set; }
 

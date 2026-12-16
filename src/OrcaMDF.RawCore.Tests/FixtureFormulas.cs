@@ -336,6 +336,28 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>
+		public static readonly Dictionary<string, int> MultiFileTables = new()
+		{
+			["PrimaryTable"] = 100,
+			["SecondTable"] = 300,
+			["SpreadTable"] = 2000
+		};
+
+		/// <summary>
+		/// Every column of row n of the given table of OrcaMultiFile.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedMultiFile(string table, int n)
+		{
+			return table switch
+			{
+				"PrimaryTable" => new Dictionary<string, object> { ["id"] = n, ["c_varchar"] = "primary " + n },
+				"SecondTable" => new Dictionary<string, object> { ["id"] = n, ["c_int"] = n * 3, ["c_varchar"] = "second " + n },
+				"SpreadTable" => new Dictionary<string, object> { ["id"] = n, ["c_int"] = n * 5, ["c_varchar"] = "spread " + n + " " + new string('s', 150) },
+				_ => throw new ArgumentException("No table " + table)
+			};
+		}
+
 		private static byte[] BigEndian(long value)
 		{
 			return BitConverter.GetBytes(value).Reverse().ToArray();
