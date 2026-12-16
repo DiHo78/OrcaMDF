@@ -203,6 +203,7 @@ namespace OrcaMDF.Read
 					case ProcessingInstruction:
 						inStartTag = false;
 						string target = names[ReadNameIndex()];
+						Count(target.Length);
 						add(new XProcessingInstruction(target, ReadText(ReadMb32())));
 						break;
 

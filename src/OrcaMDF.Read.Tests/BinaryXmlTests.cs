@@ -57,6 +57,17 @@ namespace OrcaMDF.Read.Tests
 			Assert.IsNull(BinaryXml.Decode(Document(new string('a', 10000), body)));
 		}
 
+		// The same name of 20000 characters as the target of 2000 processing instructions of 3 bytes each.
+		[Test]
+		public void Decode_GivesNoValueForProcessingInstructionTargetsFarLongerThanTheValue()
+		{
+			var body = new byte[] { 0xF8, 0x01, 0xF5 }
+				.Concat(Enumerable.Repeat(new byte[] { 0xF4, 0x01, 0x00 }, 2000).SelectMany(x => x))
+				.Concat(new byte[] { 0xF7 });
+
+			Assert.IsNull(BinaryXml.Decode(Document(new string('a', 20000), body)));
+		}
+
 		[Test]
 		public void Decode_GivesNoValueForAnElementThatIsNotClosed()
 		{
