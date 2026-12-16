@@ -22,7 +22,7 @@ namespace OrcaMDF.Read
 
 		/// <summary>
 		/// The file ids of the database's data files that were not opened. A table with pages in them is read
-		/// in part: its report counts the pages it cannot read.
+		/// in part: see <see cref="TableReport.PagesMissing"/>.
 		/// </summary>
 		public IReadOnlyList<short> MissingFileIDs { get; }
 
@@ -281,7 +281,8 @@ namespace OrcaMDF.Read
 
 		/// <summary>
 		/// The pages the table's allocation lists in data files that were not opened, which may hold rows that
-		/// are not read. An IAM page among them hides the pages it lists, which are not counted.
+		/// are not read. An IAM page among them ends the IAM chain, whose next link is on it: the pages that it
+		/// and every later IAM page list, also in files that were opened, are neither read nor counted.
 		/// </summary>
 		public long PagesMissing { get; internal set; }
 

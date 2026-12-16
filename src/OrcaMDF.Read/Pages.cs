@@ -110,8 +110,9 @@ namespace OrcaMDF.Read
 
 		/// <summary>
 		/// Returns the data pages of an allocation unit, found through its IAM chain. The pages it allocates
-		/// in data files the page source does not hold are passed to missing, if given, and are not read;
-		/// an IAM page in such a file ends the chain.
+		/// in data files the page source does not hold are passed to missing, if given, and are not read.
+		/// An IAM page in such a file ends the chain: the pages that it and every later IAM page list are
+		/// neither read nor passed to missing.
 		/// </summary>
 		public IEnumerable<DataPage> DataPages(PagePointer firstIam, long allocationUnitID, Action<PagePointer> missing = null)
 		{
