@@ -27,6 +27,7 @@ namespace OrcaMDF.Read
 		public const byte Decimal = 106;
 		public const byte Numeric = 108;
 		public const byte SmallMoney = 122;
+		public const byte SqlVariant = 98;
 		public const byte BigInt = 127;
 		public const byte VarBinary = 165;
 		public const byte VarChar = 167;
@@ -34,6 +35,7 @@ namespace OrcaMDF.Read
 		public const byte Char = 175;
 		public const byte NVarChar = 231;
 		public const byte NChar = 239;
+		public const byte Xml = 241;
 
 		private static readonly Dictionary<byte, string> names = new Dictionary<byte, string>
 		{
@@ -52,7 +54,7 @@ namespace OrcaMDF.Read
 			[Money] = "money",
 			[DateTime] = "datetime",
 			[Float] = "float",
-			[98] = "sql_variant",
+			[SqlVariant] = "sql_variant",
 			[NText] = "ntext",
 			[Bit] = "bit",
 			[Decimal] = "decimal",
@@ -66,7 +68,7 @@ namespace OrcaMDF.Read
 			[189] = "timestamp",
 			[NVarChar] = "nvarchar",
 			[NChar] = "nchar",
-			[241] = "xml"
+			[Xml] = "xml"
 		};
 
 		public static string Format(byte systemTypeID, short maxLength, byte precision, byte scale)

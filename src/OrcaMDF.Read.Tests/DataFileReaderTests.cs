@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Xml.Linq;
 
 namespace OrcaMDF.Read.Tests
 {
@@ -48,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(13 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(14 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,7 +78,7 @@ namespace OrcaMDF.Read.Tests
 			{
 				CollectionAssert.AreEqual(
 					new[] { "ClusteredTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
-						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable", "TypesTable" }
+						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
 					reader.Tables.Select(x => x.Name));
 
@@ -594,6 +595,131 @@ namespace OrcaMDF.Read.Tests
 
 				Assert.AreEqual(0, read.Report.RowsFailed);
 			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_XmlVariantTable_EveryValueMatchesItsFormula(string version)
+		{
+			ReadXmlVariantTableExpectingOkElse(FixturePath(version), null, ValueStatus.Ok);
+		}
+
+		// No sql_variant value in the fixtures has a base type the engine cannot decode, so the test gives one
+		// the type id 240, a CLR type, which a sql_variant cannot hold.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_XmlVariantTable_GivesUnsupportedTypeForAnUndecodableVariantBaseType(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				int offset = XmlVariantTableValueOffset(file, 1, "c_variant");
+				Assert.AreEqual(56, file[offset], "row 1 holds an int");
+				file[offset] = 240;
+				File.WriteAllBytes(path, file);
+
+				ReadXmlVariantTableExpectingOkElse(path, "row 1, c_variant", ValueStatus.UnsupportedType);
+			});
+		}
+
+		// Row 2 holds an in-row xml value: header (5 bytes), NAMEDEF "row" (8), QNAMEDEF 0 0 1 (4), ELEMENT 1
+		// at byte 17, NAMEDEF "n" (4), QNAMEDEF 0 0 2 (4), ATTRIBUTE 2 at byte 27, SQL-NVARCHAR of 1 character at
+		// byte 29, ...
+		[TestCase("2017", 18, (byte)0x7F, TestName = "{m}(qname index out of range, 2017)")]
+		[TestCase("2022", 18, (byte)0x7F, TestName = "{m}(qname index out of range, 2022)")]
+		[TestCase("2019", 30, (byte)0x7F, TestName = "{m}(text past the end, 2019)")]
+		[TestCase("2025", 30, (byte)0x7F, TestName = "{m}(text past the end, 2025)")]
+		[TestCase("2022", 17, (byte)0xED, TestName = "{m}(unknown token, 2022)")]
+		[TestCase("2022", 2, (byte)0x03, TestName = "{m}(unknown version, 2022)")]
+		[TestCase("2022", 5, (byte)0xF7, TestName = "{m}(end element without element, 2022)")]
+		[TestCase("2022", 27, (byte)0xF7, TestName = "{m}(end element in place of an attribute, 2022)")]
+		public void ReadTable_XmlVariantTable_GivesUnreadableForADamagedXmlValue(string version, int index, byte value)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				int offset = XmlVariantTableValueOffset(file, 2, "c_xml");
+				Assert.AreEqual(0xDF, file[offset]);
+				file[offset + index] = value;
+				File.WriteAllBytes(path, file);
+
+				ReadXmlVariantTableExpectingOkElse(path, "row 2, c_xml", ValueStatus.Unreadable);
+			});
+		}
+
+		// Reads dbo.XmlVariantTable and checks every value against its formula, but the named one, which must
+		// have the given status.
+		private static void ReadXmlVariantTableExpectingOkElse(string path, string exception, ValueStatus status)
+		{
+			using (var reader = DataFileReader.Open(path))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_xml xml", "c_variant sql_variant" },
+					reader.Tables.Single(x => x.Name == "XmlVariantTable").Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable("XmlVariantTable");
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.XmlVariantRowCount, rows.Count);
+				Assert.AreEqual(0, read.Report.RowsFailed);
+
+				for (int n = 1; n <= FixtureFormulas.XmlVariantRowCount; n++)
+				{
+					foreach (string column in new[] { "c_xml", "c_variant" })
+					{
+						string name = "row " + n + ", " + column;
+						var actual = rows[n][column];
+
+						if (name == exception)
+							Assert.AreEqual(new ColumnValue(null, status), actual, name);
+						else if (column == "c_xml")
+							AssertXml(FixtureFormulas.ExpectedXml(n), actual, name);
+						else
+						{
+							var expected = FixtureFormulas.ExpectedVariant(n);
+							AssertValue(expected == null ? null : new VariantValue(expected.Value.BaseType, expected.Value.Value), actual, name);
+						}
+					}
+				}
+			}
+		}
+
+		// Equivalent as XML: both sides parsed, namespace declarations removed, as the names hold their
+		// namespace and a writer may declare it with other prefixes, then compared with XNode.DeepEquals.
+		private static void AssertXml(string expected, ColumnValue actual, string name)
+		{
+			if (expected == null)
+			{
+				Assert.AreEqual(new ColumnValue(null, ValueStatus.Null), actual, name);
+				return;
+			}
+
+			Assert.AreEqual(ValueStatus.Ok, actual.Status, name);
+
+			static XElement normalized(string xml)
+			{
+				var element = XElement.Parse(xml);
+				element.DescendantsAndSelf().Attributes().Where(x => x.IsNamespaceDeclaration).Remove();
+				return element;
+			}
+
+			Assert.IsTrue(XNode.DeepEquals(normalized(expected), normalized((string)actual.Value)), name + ": " + actual.Value);
+		}
+
+		// Where the value of the column in row n of dbo.XmlVariantTable starts in the file; it must be in the row.
+		private static int XmlVariantTableValueOffset(byte[] file, int n, string columnName)
+		{
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == "XmlVariantTable");
+			int index = -table.Columns.Single(x => x.Name == columnName).LeafOffset - 1;
+
+			foreach (var page in new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID))
+				foreach (var record in page.Records.OfType<RawCore.Records.RawPrimaryRecord>())
+					if (BitConverter.ToInt32(record.FixedLengthData.ToArray(), 0) == n)
+					{
+						Assert.GreaterOrEqual(record.VariableLengthOffsetArray[index], 0, "in-row value");
+						return page.PageID * 8192 + record.VariableLengthOffsetValues[index].Offset;
+					}
+
+			throw new InvalidOperationException("No row " + n);
 		}
 
 		private static IEnumerable<TestCaseData> VersionedTableCases()

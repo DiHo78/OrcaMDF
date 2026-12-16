@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace OrcaMDF.Read
@@ -24,6 +25,23 @@ namespace OrcaMDF.Read
 	/// A column value and its status. Value is null unless Status is Ok.
 	/// </summary>
 	public readonly record struct ColumnValue(object Value, ValueStatus Status);
+
+	/// <summary>
+	/// A sql_variant value: its base type, e.g. "decimal(18,4)", and its value as a column of that type gives it.
+	/// </summary>
+	public sealed record VariantValue(string BaseType, object Value)
+	{
+		public bool Equals(VariantValue other)
+		{
+			return other != null && BaseType == other.BaseType
+				&& (Value is byte[] bytes && other.Value is byte[] otherBytes ? bytes.AsSpan().SequenceEqual(otherBytes) : Equals(Value, other.Value));
+		}
+
+		public override int GetHashCode()
+		{
+			return BaseType.GetHashCode();
+		}
+	}
 
 	public class Row
 	{

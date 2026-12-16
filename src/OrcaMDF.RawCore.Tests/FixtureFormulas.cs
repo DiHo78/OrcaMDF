@@ -299,6 +299,43 @@ namespace OrcaMDF.Tests
 			return expected;
 		}
 
+		public const int XmlVariantRowCount = 100;
+
+		/// <summary>
+		/// The XML text of c_xml in row n of dbo.XmlVariantTable; null for NULL.
+		/// </summary>
+		public static string ExpectedXml(int n)
+		{
+			if (n % 10 == 0)
+				return null;
+
+			if (n % 25 == 1)
+				return "<big n=\"" + n + "\">" + string.Concat(Enumerable.Range(1, 400).Select(i => "<item i=\"" + i + "\">Æ text " + i + "</item>")) + "</big>";
+
+			if (n % 3 == 0)
+				return "<p:row xmlns:p=\"urn:orcamdf:" + n % 4 + "\" xmlns=\"urn:default\" n=\"" + n + "\"><p:name>ß " + n + "</p:name><value>" + n + "</value></p:row>";
+
+			return "<row n=\"" + n + "\"><name>äöü€ " + n + "</name><value>" + n * 7 + "</value></row>";
+		}
+
+		/// <summary>
+		/// The base type and value of c_variant in row n of dbo.XmlVariantTable; null for NULL.
+		/// </summary>
+		public static (string BaseType, object Value)? ExpectedVariant(int n)
+		{
+			return (n % 8) switch
+			{
+				1 => ("int", n * 1000003 - 50000000),
+				2 => ("bigint", n * 9000000000000007L - 450000000000000000L),
+				3 => ("decimal(18,4)", n * 1234.5678m - 50000),
+				4 => ("datetime", new DateTime(2000, 1, 1).AddDays(n * 37).AddSeconds(n * 7919)),
+				5 => ("nvarchar(50)", "äöü€ variant " + n),
+				6 => ("varbinary(16)", BigEndian(n * 1000003).Concat(new byte[] { 0xC0, 0xFF, 0xEE }).ToArray()),
+				7 => ("varchar(50)", "variant " + n),
+				_ => null
+			};
+		}
+
 		private static byte[] BigEndian(long value)
 		{
 			return BitConverter.GetBytes(value).Reverse().ToArray();
