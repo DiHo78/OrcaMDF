@@ -187,6 +187,35 @@ n mod 10 = 0. Row 1 holds the minimum of each type, row 2 the maximum; `sign` is
 `char(10)` and `nchar(10)` values are padded with spaces to 10 characters, and the expected values include the
 padding. The `float` and `real` values are computed in IEEE 754 arithmetic, so a test can compare them bit for bit.
 
+## dbo.XmlVariantTable
+
+A clustered table (primary key `id`) with 100 rows, n = 1 to 100: `c_xml xml NULL` and `c_variant sql_variant NULL`.
+
+`c_xml`, in the first case that applies:
+
+| n | XML text |
+| --- | --- |
+| n mod 10 = 0 | NULL |
+| n mod 25 = 1 | `<big n="`n`">` + `<item i="`i`">Æ text `i`</item>` for i = 1 to 400 + `</big>`, stored off-row |
+| n mod 3 = 0 | `<p:row xmlns:p="urn:orcamdf:`(n mod 4)`" xmlns="urn:default" n="`n`"><p:name>ß `n`</p:name><value>`n`</value></p:row>` |
+| other n | `<row n="`n`"><name>äöü€ `n`</name><value>`(n × 7)`</value></row>` |
+
+The read API gives an xml value as text, which may declare the namespaces with other prefixes; a test parses both
+sides, removes the namespace declarations and compares them with `XNode.DeepEquals`.
+
+`c_variant`, by n mod 8:
+
+| n mod 8 | Base type | Value |
+| --- | --- | --- |
+| 0 | | NULL |
+| 1 | `int` | n × 1000003 − 50000000 |
+| 2 | `bigint` | n × 9000000000000007 − 450000000000000000 |
+| 3 | `decimal(18,4)` | n × 1234.5678 − 50000 |
+| 4 | `datetime` | 2000-01-01 + n × 37 days + n × 7919 seconds |
+| 5 | `nvarchar(50)` | `äöü€ variant ` + n |
+| 6 | `varbinary(16)` | n × 1000003 as a big-endian 32-bit integer, then 0xC0 0xFF 0xEE |
+| 7 | `varchar(50)` | `variant ` + n |
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,

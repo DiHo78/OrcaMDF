@@ -39,7 +39,7 @@ using (var reader = DataFileReader.Open("Sales.mdf"))
 }
 ```
 
-Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes cannot be decoded with certainty), ```UnsupportedType``` or ```LobMissing```. A value is given only with ```Ok```. ```LobMissing``` marks an off-row value whose LOB or row-overflow pages are missing, belong to another table or allocation unit, or link in a loop. The report of a table counts pages read, rows read, rows failed and the values per status per column, once the rows have been enumerated. The transaction log is not applied, so the rows can be transactionally inconsistent. The engine reads its pages through ```IPageSource```; ```DataFilePageSource``` reads them from data files.
+Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes cannot be decoded with certainty), ```UnsupportedType``` or ```LobMissing```. A value is given only with ```Ok```. An ```xml``` value is given as its XML text, a ```sql_variant``` value as a ```VariantValue``` with its base type, e.g. ```decimal(18,4)```, and its value. ```LobMissing``` marks an off-row value whose LOB or row-overflow pages are missing, belong to another table or allocation unit, or link in a loop. The report of a table counts pages read, rows read, rows failed and the values per status per column, once the rows have been enumerated. The transaction log is not applied, so the rows can be transactionally inconsistent. The engine reads its pages through ```IPageSource```; ```DataFilePageSource``` reads them from data files.
 
 ### Compatibility matrix
 
@@ -52,7 +52,13 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | NULL values | untested | verified | verified | verified | verified |
 | ```char(n)``` (ASCII, as ```varchar```), ```nchar(n)```, both with their padding, ```binary(n)```, ```varbinary(n)```, ```tinyint```, ```smallint```, ```money```, ```smallmoney```, ```float``` and ```real``` (bit for bit), ```numeric(p,s)``` up to precision 38 (beyond ```System.Decimal``` as ```SqlDecimal```), ```smalldatetime```, with NULLs and min/max values, uncompressed | untested | verified | verified | verified | verified |
 | ```date```, and ```time```, ```datetime2```, ```datetimeoffset``` at every precision 0 to 7 | untested | verified | verified | verified | verified |
-| other types, e.g. ```xml```, ```sql_variant```, ```timestamp```, ```hierarchyid``` | unsupported | unsupported | unsupported | unsupported | unsupported |
+| ```xml``` (untyped: elements, attributes, namespaces, text, CDATA, comments, processing instructions), in row and off-row, given as XML text | untested | verified | verified | verified | verified |
+| damaged binary XML (bad token, name index, length, nesting deeper than 128 levels), which comes back ```Unreadable``` | untested | verified | verified | verified | verified |
+| typed ```xml``` values (XSD atomic values), DOCTYPE, nested binary XML documents, which come back ```Unreadable``` | untested | untested | untested | untested | untested |
+| ```sql_variant``` with base types ```int```, ```bigint```, ```decimal```, ```datetime```, ```nvarchar```, ```varbinary```, ```varchar``` (ASCII), and NULL, given as ```VariantValue``` with the base type | untested | verified | verified | verified | verified |
+| ```sql_variant``` with a base type the engine cannot decode, which comes back ```UnsupportedType``` | untested | verified | verified | verified | verified |
+| ```sql_variant``` with other base types the engine decodes as columns, e.g. ```tinyint```, ```smallint```, ```money```, ```float```, ```real```, ```date```, ```time```, ```datetime2```, ```uniqueidentifier``` | untested | untested | untested | untested | untested |
+| other types, e.g. ```timestamp```, ```hierarchyid```, ```geometry```, CLR types | unsupported | unsupported | unsupported | unsupported | unsupported |
 | no compression | untested | verified | verified | verified | verified |
 | ROW compression of ```int```, ```bigint```, ```bit```, ```decimal```, ```datetime```, ```uniqueidentifier```, ```datetime2```, ```varchar``` (ASCII), ```nvarchar``` (Unicode compression), with NULL values, in heaps and clustered indexes, in records of more than 30 columns | untested | verified | verified | verified | verified |
 | PAGE compression of the same types, in heaps and clustered indexes, on pages with an anchor record and a dictionary and on pages without | untested | verified | verified | verified | verified |

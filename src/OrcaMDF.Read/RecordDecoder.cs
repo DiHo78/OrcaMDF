@@ -358,8 +358,16 @@ namespace OrcaMDF.Read
 					return Ok(Encoding.Unicode.GetString(bytes));
 
 				case SystemTypes.VarBinary:
+				case SystemTypes.Binary:
 				case SystemTypes.Image:
 					return Ok(bytes);
+
+				case SystemTypes.Xml:
+					string xml = BinaryXml.Decode(bytes);
+					return xml == null ? Unreadable() : Ok(xml);
+
+				case SystemTypes.SqlVariant:
+					return DecodeVariant(bytes);
 
 				default:
 					return new ColumnValue(null, ValueStatus.UnsupportedType);
@@ -382,6 +390,126 @@ namespace OrcaMDF.Read
 			long milliseconds = (ticks * 10L + 1) / 3;
 
 			return Ok(new DateTime(1900, 1, 1).AddDays(days).AddMilliseconds(milliseconds));
+		}
+
+		// A sql_variant value: its base type id, the version 1, the base type's properties, then the value as
+		// the base type stores it. A decimal value holds as many of its 4-byte groups as it needs.
+		private static ColumnValue DecodeVariant(byte[] bytes)
+		{
+			if (bytes.Length < 2 || bytes[1] != 1)
+				return Unreadable();
+
+			byte type = bytes[0];
+			short maxLength = 0;
+			byte precision = 0, scale = 0;
+			int propertiesLength;
+
+			switch (type)
+			{
+				case SystemTypes.Decimal:
+				case SystemTypes.Numeric:
+					propertiesLength = 2;
+					if (bytes.Length >= 4)
+						(precision, scale) = (bytes[2], bytes[3]);
+					break;
+
+				case SystemTypes.VarBinary:
+				case SystemTypes.Binary:
+					propertiesLength = 2;
+					if (bytes.Length >= 4)
+						maxLength = BitConverter.ToInt16(bytes, 2);
+					break;
+
+				// The maximum length, then the collation.
+				case SystemTypes.VarChar:
+				case SystemTypes.Char:
+				case SystemTypes.NVarChar:
+				case SystemTypes.NChar:
+					propertiesLength = 6;
+					if (bytes.Length >= 4)
+						maxLength = BitConverter.ToInt16(bytes, 2);
+					break;
+
+				case SystemTypes.Time:
+				case SystemTypes.DateTime2:
+				case SystemTypes.DateTimeOffset:
+					propertiesLength = 1;
+					if (bytes.Length >= 3)
+						scale = bytes[2];
+					break;
+
+				default:
+					propertiesLength = 0;
+					break;
+			}
+
+			if (bytes.Length < 2 + propertiesLength)
+				return Unreadable();
+
+			var data = bytes.AsSpan(2 + propertiesLength);
+
+			var column = new ColumnInfo(0, "", type, maxLength, precision, scale, true, 0, 0, 0);
+			ColumnValue value;
+
+			switch (type)
+			{
+				case SystemTypes.VarChar:
+				case SystemTypes.Char:
+				case SystemTypes.NVarChar:
+				case SystemTypes.NChar:
+				case SystemTypes.VarBinary:
+				case SystemTypes.Binary:
+					value = DecodeVariable(column, data.ToArray());
+					break;
+
+				case SystemTypes.Bit:
+					value = data.Length == 1 ? Ok(data[0] != 0) : Unreadable();
+					break;
+
+				case SystemTypes.Decimal:
+				case SystemTypes.Numeric:
+					if (data.Length is not (5 or 9 or 13 or 17) || precision is < 1 or > 38 || scale > precision)
+						return Unreadable();
+
+					try
+					{
+						value = DecodeDecimal(column, data, (data.Length - 1) / 4);
+					}
+					catch (SqlTypeException)
+					{
+						// The value has more digits than the precision allows.
+						return Unreadable();
+					}
+					break;
+
+				default:
+					int? length = FixedLength(type, scale);
+					if (length == null)
+						return new ColumnValue(null, ValueStatus.UnsupportedType);
+
+					value = data.Length == length ? DecodeFixed(column, data) : Unreadable();
+					break;
+			}
+
+			return value.Status == ValueStatus.Ok ? Ok(new VariantValue(column.TypeName, value.Value)) : value;
+		}
+
+		// The stored length of the fixed-length types DecodeFixed reads; null for any other type.
+		private static int? FixedLength(byte type, byte scale)
+		{
+			return type switch
+			{
+				SystemTypes.TinyInt => 1,
+				SystemTypes.SmallInt => 2,
+				SystemTypes.Int or SystemTypes.Real or SystemTypes.SmallMoney or SystemTypes.SmallDateTime => 4,
+				SystemTypes.BigInt or SystemTypes.Float or SystemTypes.Money or SystemTypes.DateTime => 8,
+				SystemTypes.UniqueIdentifier => 16,
+				SystemTypes.Date => 3,
+				SystemTypes.Time when scale <= 7 => TimeLength(scale),
+				SystemTypes.DateTime2 when scale <= 7 => TimeLength(scale) + 3,
+				SystemTypes.DateTimeOffset when scale <= 7 => TimeLength(scale) + 5,
+				_ => null
+			};
 		}
 
 		private static decimal MoneyValue(long units)
@@ -471,8 +599,12 @@ namespace OrcaMDF.Read
 
 		private static ColumnValue DecodeDecimal(ColumnInfo column, ReadOnlySpan<byte> data)
 		{
+			return DecodeDecimal(column, data, column.Precision <= 9 ? 1 : column.Precision <= 19 ? 2 : column.Precision <= 28 ? 3 : 4);
+		}
+
+		private static ColumnValue DecodeDecimal(ColumnInfo column, ReadOnlySpan<byte> data, int intCount)
+		{
 			// A sign byte, then the value as 4, 8, 12 or 16 little-endian bytes.
-			int intCount = column.Precision <= 9 ? 1 : column.Precision <= 19 ? 2 : column.Precision <= 28 ? 3 : 4;
 			var ints = new int[4];
 
 			for (int i = 0; i < intCount; i++)

@@ -525,6 +525,49 @@ SET c_char = NULL, c_nchar = NULL, c_binary = NULL, c_varbinary = NULL, c_tinyin
 WHERE id % 10 = 0;
 GO
 
+-- dbo.XmlVariantTable: xml values of three shapes, one of them stored off-row, and sql_variant values of
+-- seven base types.
+CREATE TABLE dbo.XmlVariantTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_xml xml NULL,
+	c_variant sql_variant NULL
+);
+GO
+
+DECLARE @items nvarchar(max) = (
+	SELECT STRING_AGG(CAST(N'<item i="' + CAST(n AS nvarchar(10)) + N'">Æ text ' + CAST(n AS nvarchar(10)) + N'</item>' AS nvarchar(max)), N'')
+		WITHIN GROUP (ORDER BY n)
+	FROM (SELECT TOP (400) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n FROM sys.all_columns) AS numbers
+);
+
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.XmlVariantTable
+SELECT
+	n,
+	CAST(CASE
+		WHEN n % 10 = 0 THEN NULL
+		WHEN n % 25 = 1 THEN N'<big n="' + CAST(n AS nvarchar(10)) + N'">' + @items + N'</big>'
+		WHEN n % 3 = 0 THEN N'<p:row xmlns:p="urn:orcamdf:' + CAST(n % 4 AS nvarchar(10)) + N'" xmlns="urn:default" n="'
+			+ CAST(n AS nvarchar(10)) + N'"><p:name>ß ' + CAST(n AS nvarchar(10)) + N'</p:name><value>' + CAST(n AS nvarchar(10))
+			+ N'</value></p:row>'
+		ELSE N'<row n="' + CAST(n AS nvarchar(10)) + N'"><name>äöü€ ' + CAST(n AS nvarchar(10)) + N'</name><value>'
+			+ CAST(n * 7 AS nvarchar(10)) + N'</value></row>'
+	END AS xml),
+	CASE n % 8
+		WHEN 1 THEN CAST(CAST(n * 1000003 - 50000000 AS int) AS sql_variant)
+		WHEN 2 THEN CAST(CAST(n AS bigint) * CAST(9000000000000007 AS bigint) - CAST(450000000000000000 AS bigint) AS sql_variant)
+		WHEN 3 THEN CAST(CAST(n * 1234.5678 - 50000 AS decimal(18, 4)) AS sql_variant)
+		WHEN 4 THEN CAST(DATEADD(second, n * 7919, DATEADD(day, n * 37, CAST('2000-01-01' AS datetime))) AS sql_variant)
+		WHEN 5 THEN CAST(CAST(N'äöü€ variant ' + CAST(n AS nvarchar(10)) AS nvarchar(50)) AS sql_variant)
+		WHEN 6 THEN CAST(CAST(CAST(n * 1000003 AS binary(4)) + 0xC0FFEE AS varbinary(16)) AS sql_variant)
+		WHEN 7 THEN CAST(CAST('variant ' + CAST(n AS varchar(10)) AS varchar(50)) AS sql_variant)
+	END
+FROM numbers;
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.
