@@ -13,6 +13,7 @@ namespace OrcaMDF.Read.Tests
 		private static readonly string[] Versions = FixtureFormulas.Versions;
 		private static readonly string[] Tables = FixtureFormulas.Tables;
 		private static readonly string[] RowTables = FixtureFormulas.RowTables;
+		private static readonly string[] PageTables = FixtureFormulas.PageTables;
 
 		private static string FixturePath(string version)
 		{
@@ -43,7 +44,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(7, second.Tables.Count);
+						Assert.AreEqual(9, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -71,7 +72,8 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable", "RowClusteredTable", "RowHeapTable" },
+					new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable", "PageClusteredTable", "PageHeapTable",
+						"RowClusteredTable", "RowHeapTable" },
 					reader.Tables.Select(x => x.Name));
 
 				foreach (var table in reader.Tables.Where(x => Tables.Contains(x.Name)))
@@ -145,6 +147,73 @@ namespace OrcaMDF.Read.Tests
 				Assert.AreEqual(AllocationUnit(version, tableName).GetProperty("dataPages").GetInt64(), read.Report.PagesRead);
 				Assert.AreEqual(FixtureFormulas.RowCount, read.Report.RowsRead);
 				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		[Test]
+		public void ReadTable_PageCompressedTables_EveryValueMatchesItsFormula(
+			[ValueSource(nameof(Versions))] string version,
+			[ValueSource(nameof(PageTables))] string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.RowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.RowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedPageTable(n))
+						AssertValue(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
+
+				Assert.AreEqual(AllocationUnit(version, tableName).GetProperty("dataPages").GetInt64(), read.Report.PagesRead);
+				Assert.AreEqual(FixtureFormulas.RowCount, read.Report.RowsRead);
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		[Test]
+		public void PageCompressedTables_HavePagesWithAndWithoutAnchorAndDictionary(
+			[ValueSource(nameof(Versions))] string version,
+			[ValueSource(nameof(PageTables))] string tableName)
+		{
+			var source = new MemoryPageSource(File.ReadAllBytes(FixturePath(version)));
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
+
+			// Page header byte 2, m_typeFlagBits, has 0x80 when the compression info follows the header at 96;
+			// its first byte has 0x02 for an anchor record and 0x04 for a dictionary.
+			var withInfo = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID)
+				.Select(x => (x.Bytes[2] & 0x80) != 0 ? x.Bytes[96] : -1)
+				.ToList();
+
+			Assert.Greater(withInfo.Count(x => x == 0x06), 0);
+			Assert.Greater(withInfo.Count(x => x == -1), 0);
+		}
+
+		[Test]
+		public void ReadTable_PageCompressedTables_CountTheRowsOfAPageWithDamagedCompressionInfoAsFailed(
+			[ValueSource(nameof(Versions))] string version,
+			[Values(3, 5)] int field)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == "PageClusteredTable");
+			var page = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID).First(x => (x.Bytes[2] & 0x80) != 0);
+
+			// The dictionary offset (bytes 3-4) or the size (bytes 5-6) of the compression info points past the page.
+			BitConverter.GetBytes((ushort)0xFFF0).CopyTo(file, page.PageID * 8192 + 96 + field);
+
+			var read = new DataFileReader(new MemoryPageSource(file)).ReadTable("PageClusteredTable");
+			var rows = read.Rows.ToList();
+
+			Assert.AreEqual(page.Header.SlotCnt, read.Report.RowsFailed);
+			Assert.AreEqual(FixtureFormulas.RowCount - page.Header.SlotCnt, rows.Count);
+
+			foreach (var row in rows)
+			{
+				int n = (int)row["id"].Value;
+				foreach (var expected in FixtureFormulas.ExpectedPageTable(n))
+					AssertValue(expected.Value, row[expected.Key], "row " + n + ", " + expected.Key);
 			}
 		}
 

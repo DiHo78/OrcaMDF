@@ -119,3 +119,20 @@ has 35 columns, i.e. two clusters of up to 30 columns:
 ROW compression stores a value of up to 8 bytes in the record's short data region and a longer one in its
 long data region. `c_decimal`, `c_varchar` and `c_nvarchar` have values in both; `c_guid`, always 16 bytes,
 only in the long one. `c_nvarchar` is stored with Unicode compression.
+
+## dbo.PageHeapTable and dbo.PageClusteredTable
+
+A heap and a clustered table (primary key `id`) with `DATA_COMPRESSION = PAGE`, rebuilt after the insert, as
+SQL Server writes the anchor record and the dictionary of a page when it rebuilds it. Both hold the columns and
+the 1000 rows of dbo.ClusteredTable, then:
+
+| Column | Type | n ≤ 500 | n > 500 |
+| --- | --- | --- | --- |
+| `c_prefix` | `varchar(80) NULL` | `orcamdf-common-prefix-` + 30 × `p` + `-` + n | NULL |
+| `c_repeat` | `varchar(40) NULL` | `repeat-` + the letter (n mod 4) from `A` + 20 × `r` | NULL |
+| `c_repeat_int` | `int NULL` | (n mod 3) × 1000000 | NULL |
+| `c_noise` | `varchar(256) NULL` | NULL | SHA-512 of the ASCII text of n, then of −n, as 256 upper-case hex digits |
+
+The shared prefix and the repeated values give the pages of rows 1 to 500 an anchor record and a dictionary;
+the pages of rows 501 to 1000, filled with `c_noise`, have none. In each fixture, each table has 8 pages
+with both and 25 (clustered) or 26 (heap) pages without.

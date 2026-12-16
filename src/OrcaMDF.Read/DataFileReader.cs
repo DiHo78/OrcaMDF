@@ -99,7 +99,12 @@ namespace OrcaMDF.Read
 			{
 				Report.PagesRead++;
 
-				var records = table.Compression == Compression.Row ? DecodeRowCompressed(page) : Decode(page, lobs);
+				var records = table.Compression switch
+				{
+					Compression.Row => DecodeCompressed(page, null),
+					Compression.Page => DecodePageCompressed(page),
+					_ => Decode(page, lobs)
+				};
 
 				// A record that cannot be read is null.
 				foreach (var values in records)
@@ -135,12 +140,29 @@ namespace OrcaMDF.Read
 			}
 		}
 
+		// Compression info that cannot be read fails every record of its page.
+		private IEnumerable<ColumnValue[]> DecodePageCompressed(DataPage page)
+		{
+			CompressionInfo info;
+
+			try
+			{
+				info = CompressionInfo.Parse(page.Bytes);
+			}
+			catch (Exception)
+			{
+				return page.SlotArray.Select(x => (ColumnValue[])null);
+			}
+
+			return DecodeCompressed(page, info);
+		}
+
 		// Only primary records are verified in the CD format; any other record, e.g. a ghost or forwarded
 		// record, counts as failed.
-		private IEnumerable<ColumnValue[]> DecodeRowCompressed(DataPage page)
+		private IEnumerable<ColumnValue[]> DecodeCompressed(DataPage page, CompressionInfo info)
 		{
 			foreach (short offset in page.SlotArray)
-				yield return TryDecode(() => RecordDecoder.Decode(CompressedRecord.Parse(page.Bytes, offset), table));
+				yield return TryDecode(() => RecordDecoder.Decode(CompressedRecord.Parse(page.Bytes, offset), table, info));
 		}
 
 		private static ColumnValue[] TryDecode(Func<ColumnValue[]> decode)
