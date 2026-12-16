@@ -12,6 +12,9 @@ namespace OrcaMDF.Framework.SCSU
 		// The currently active dynamic window
 		private uint activeWindow;
 
+		// The dynamic window offsets; a value can redefine them, so each Expand starts from a copy of the defaults.
+		private uint[] dynamicOffset;
+
 		/// <summary>
 		/// (re-)define (and select) a dynamic window
 		/// A sliding window position cannot start at any Unicode value,
@@ -46,13 +49,13 @@ namespace OrcaMDF.Framework.SCSU
 				throw new IllegalInputException();
 
 			if (iOffset < ScsuConstants.GapThreshold)
-				ScsuConstants.DynamicOffset[window] = iOffset << 7;
+				dynamicOffset[window] = iOffset << 7;
 			else if (iOffset < ScsuConstants.ReservedStart)
-				ScsuConstants.DynamicOffset[window] = (iOffset << 7) + ScsuConstants.GapOffset;
+				dynamicOffset[window] = (iOffset << 7) + ScsuConstants.GapOffset;
 			else if (iOffset < ScsuConstants.FixedThreshold)
 				throw new IllegalInputException("iOffset == " + iOffset);
 			else
-				ScsuConstants.DynamicOffset[window] = ScsuConstants.FixedOffset[iOffset - ScsuConstants.FixedThreshold];
+				dynamicOffset[window] = ScsuConstants.FixedOffset[iOffset - ScsuConstants.FixedThreshold];
 
 			// Make the redefined window the active one
 			activeWindow = window;
@@ -89,7 +92,7 @@ namespace OrcaMDF.Framework.SCSU
 			uint iWindow = offset >> 13;
 
 			// Calculate the new offset
-			ScsuConstants.DynamicOffset[iWindow] = ((offset & 0x1FFF) << 7) + (1 << 16);
+			dynamicOffset[iWindow] = ((offset & 0x1FFF) << 7) + (1 << 16);
 
 			// Make the redefined window the active one
 			activeWindow = iWindow;
@@ -223,7 +226,7 @@ namespace OrcaMDF.Framework.SCSU
 							// Use dynamic window
 							ch = input[index];
 							ch -= 0x80;                // Reduce to range 00..7F
-							ch += ScsuConstants.DynamicOffset[iDynamicWindow];
+							ch += dynamicOffset[iDynamicWindow];
 
 							if (ch < (1 << 16))
 							{
@@ -323,6 +326,9 @@ namespace OrcaMDF.Framework.SCSU
 		/// </summary>
 		public string Expand(byte[] input)
 		{
+			activeWindow = 0;
+			dynamicOffset = (uint[])ScsuConstants.DynamicOffset.Clone();
+
 			return expandSingleByte(input);
 		}
 	}

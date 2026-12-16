@@ -225,3 +225,75 @@ INSERT INTO dbo.LobTextPointerTable
 SELECT id, c_text, c_ntext, c_image
 FROM dbo.LobTable;
 GO
+
+-- dbo.RowHeapTable and dbo.RowClusteredTable: the rows of dbo.ClusteredTable with ROW compression, plus
+-- 24 NULL-able bit columns, so that a record has more than 30 columns, i.e. two column clusters.
+CREATE TABLE dbo.RowClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_bigint bigint NOT NULL,
+	c_bit bit NOT NULL,
+	c_decimal decimal(18, 4) NOT NULL,
+	c_datetime datetime NOT NULL,
+	c_guid uniqueidentifier NOT NULL,
+	c_nullable int NULL,
+	c_datetime2 datetime2(7) NOT NULL,
+	c_varchar varchar(60) NOT NULL,
+	c_nvarchar nvarchar(60) NOT NULL,
+	c_bit_1 bit NULL, c_bit_2 bit NULL, c_bit_3 bit NULL, c_bit_4 bit NULL, c_bit_5 bit NULL, c_bit_6 bit NULL,
+	c_bit_7 bit NULL, c_bit_8 bit NULL, c_bit_9 bit NULL, c_bit_10 bit NULL, c_bit_11 bit NULL, c_bit_12 bit NULL,
+	c_bit_13 bit NULL, c_bit_14 bit NULL, c_bit_15 bit NULL, c_bit_16 bit NULL, c_bit_17 bit NULL, c_bit_18 bit NULL,
+	c_bit_19 bit NULL, c_bit_20 bit NULL, c_bit_21 bit NULL, c_bit_22 bit NULL, c_bit_23 bit NULL, c_bit_24 bit NULL
+) WITH (DATA_COMPRESSION = ROW);
+
+CREATE TABLE dbo.RowHeapTable (
+	id int NOT NULL,
+	c_int int NOT NULL,
+	c_bigint bigint NOT NULL,
+	c_bit bit NOT NULL,
+	c_decimal decimal(18, 4) NOT NULL,
+	c_datetime datetime NOT NULL,
+	c_guid uniqueidentifier NOT NULL,
+	c_nullable int NULL,
+	c_datetime2 datetime2(7) NOT NULL,
+	c_varchar varchar(60) NOT NULL,
+	c_nvarchar nvarchar(60) NOT NULL,
+	c_bit_1 bit NULL, c_bit_2 bit NULL, c_bit_3 bit NULL, c_bit_4 bit NULL, c_bit_5 bit NULL, c_bit_6 bit NULL,
+	c_bit_7 bit NULL, c_bit_8 bit NULL, c_bit_9 bit NULL, c_bit_10 bit NULL, c_bit_11 bit NULL, c_bit_12 bit NULL,
+	c_bit_13 bit NULL, c_bit_14 bit NULL, c_bit_15 bit NULL, c_bit_16 bit NULL, c_bit_17 bit NULL, c_bit_18 bit NULL,
+	c_bit_19 bit NULL, c_bit_20 bit NULL, c_bit_21 bit NULL, c_bit_22 bit NULL, c_bit_23 bit NULL, c_bit_24 bit NULL
+) WITH (DATA_COMPRESSION = ROW);
+GO
+
+-- c_bit_k: NULL when (n + k) mod 7 = 0, else bit (k - 1) mod 10 of n.
+INSERT INTO dbo.RowClusteredTable
+SELECT *,
+	CASE WHEN (id + 1) % 7 = 0 THEN NULL ELSE CAST(id / 1 % 2 AS bit) END,
+	CASE WHEN (id + 2) % 7 = 0 THEN NULL ELSE CAST(id / 2 % 2 AS bit) END,
+	CASE WHEN (id + 3) % 7 = 0 THEN NULL ELSE CAST(id / 4 % 2 AS bit) END,
+	CASE WHEN (id + 4) % 7 = 0 THEN NULL ELSE CAST(id / 8 % 2 AS bit) END,
+	CASE WHEN (id + 5) % 7 = 0 THEN NULL ELSE CAST(id / 16 % 2 AS bit) END,
+	CASE WHEN (id + 6) % 7 = 0 THEN NULL ELSE CAST(id / 32 % 2 AS bit) END,
+	CASE WHEN (id + 7) % 7 = 0 THEN NULL ELSE CAST(id / 64 % 2 AS bit) END,
+	CASE WHEN (id + 8) % 7 = 0 THEN NULL ELSE CAST(id / 128 % 2 AS bit) END,
+	CASE WHEN (id + 9) % 7 = 0 THEN NULL ELSE CAST(id / 256 % 2 AS bit) END,
+	CASE WHEN (id + 10) % 7 = 0 THEN NULL ELSE CAST(id / 512 % 2 AS bit) END,
+	CASE WHEN (id + 11) % 7 = 0 THEN NULL ELSE CAST(id / 1 % 2 AS bit) END,
+	CASE WHEN (id + 12) % 7 = 0 THEN NULL ELSE CAST(id / 2 % 2 AS bit) END,
+	CASE WHEN (id + 13) % 7 = 0 THEN NULL ELSE CAST(id / 4 % 2 AS bit) END,
+	CASE WHEN (id + 14) % 7 = 0 THEN NULL ELSE CAST(id / 8 % 2 AS bit) END,
+	CASE WHEN (id + 15) % 7 = 0 THEN NULL ELSE CAST(id / 16 % 2 AS bit) END,
+	CASE WHEN (id + 16) % 7 = 0 THEN NULL ELSE CAST(id / 32 % 2 AS bit) END,
+	CASE WHEN (id + 17) % 7 = 0 THEN NULL ELSE CAST(id / 64 % 2 AS bit) END,
+	CASE WHEN (id + 18) % 7 = 0 THEN NULL ELSE CAST(id / 128 % 2 AS bit) END,
+	CASE WHEN (id + 19) % 7 = 0 THEN NULL ELSE CAST(id / 256 % 2 AS bit) END,
+	CASE WHEN (id + 20) % 7 = 0 THEN NULL ELSE CAST(id / 512 % 2 AS bit) END,
+	CASE WHEN (id + 21) % 7 = 0 THEN NULL ELSE CAST(id / 1 % 2 AS bit) END,
+	CASE WHEN (id + 22) % 7 = 0 THEN NULL ELSE CAST(id / 2 % 2 AS bit) END,
+	CASE WHEN (id + 23) % 7 = 0 THEN NULL ELSE CAST(id / 4 % 2 AS bit) END,
+	CASE WHEN (id + 24) % 7 = 0 THEN NULL ELSE CAST(id / 8 % 2 AS bit) END
+FROM dbo.ClusteredTable;
+
+INSERT INTO dbo.RowHeapTable
+SELECT * FROM dbo.RowClusteredTable ORDER BY id;
+GO

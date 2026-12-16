@@ -14,6 +14,11 @@ namespace OrcaMDF.Tests
 		public static readonly string[] Versions = { "2017", "2019", "2022", "2025" };
 		public static readonly string[] Tables = { "HeapTable", "ClusteredTable" };
 
+		/// <summary>The ROW-compressed tables, with the columns of Tables and c_bit_1 to c_bit_24.</summary>
+		public static readonly string[] RowTables = { "RowHeapTable", "RowClusteredTable" };
+
+		public const int RowTableBitColumns = 24;
+
 		/// <summary>
 		/// The expected value of every column of row n but c_datetime2; null for NULL.
 		/// </summary>
@@ -40,6 +45,21 @@ namespace OrcaMDF.Tests
 		public static DateTime ExpectedDateTime2(int n)
 		{
 			return new DateTime(2000, 1, 1).AddDays(n * 17).AddSeconds(n * 37).AddTicks(n * 1234567L % 10000000);
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.RowHeapTable and dbo.RowClusteredTable; null for NULL.
+		/// c_bit_k is NULL when (n + k) mod 7 = 0, else bit (k − 1) mod 10 of n.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedRowTable(int n)
+		{
+			var expected = Expected(n);
+			expected["c_datetime2"] = ExpectedDateTime2(n);
+
+			for (int k = 1; k <= RowTableBitColumns; k++)
+				expected["c_bit_" + k] = (n + k) % 7 == 0 ? null : ((n >> (k - 1) % 10) & 1) == 1;
+
+			return expected;
 		}
 
 		/// <summary>

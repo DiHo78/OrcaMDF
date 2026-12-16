@@ -54,7 +54,9 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | ```date```, and ```time```, ```datetime2```, ```datetimeoffset``` at every precision 0 to 7 | untested | verified | verified | verified | verified |
 | other types, e.g. ```tinyint```, ```smallint```, ```char```, ```binary```, ```money```, ```float```, ```xml```, ```sql_variant``` | unsupported | unsupported | unsupported | unsupported | unsupported |
 | no compression | untested | verified | verified | verified | verified |
-| ROW and PAGE compression | unsupported | unsupported | unsupported | unsupported | unsupported |
+| ROW compression of ```int```, ```bigint```, ```bit```, ```decimal```, ```datetime```, ```uniqueidentifier```, ```datetime2```, ```varchar``` (ASCII), ```nvarchar``` (Unicode compression), with NULL values, in heaps and clustered indexes, in records of more than 30 columns | untested | verified | verified | verified | verified |
+| ROW compression of other types, which come back ```UnsupportedType```; ROW-compressed records with more than 127 columns, ghost and forwarded records, which count as failed rows | unsupported | unsupported | unsupported | unsupported | unsupported |
+| PAGE compression | unsupported | unsupported | unsupported | unsupported | unsupported |
 | heap, clustered index | untested | verified | verified | verified | verified |
 | ```varchar(max)```, ```nvarchar(max)```, ```varbinary(max)```, ```text```, ```ntext```, ```image```, in row and off-row up to 1.1 MB, ```text in row``` on and off (```varchar(max)``` and ```text``` ASCII, as ```varchar```) | untested | verified | verified | verified | verified |
 | off-row LOB values with more than one level of INTERNAL LOB pages (over about 4 MB) | untested | untested | untested | untested | untested |

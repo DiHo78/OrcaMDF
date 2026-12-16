@@ -2,6 +2,14 @@ using System.Collections.Generic;
 
 namespace OrcaMDF.Read
 {
+	/// <summary>The data compression of a rowset, sys.sysrowsets.cmprlevel.</summary>
+	internal enum Compression : byte
+	{
+		None = 0,
+		Row = 1,
+		Page = 2
+	}
+
 	public class TableInfo
 	{
 		public int ObjectID { get; }
@@ -14,9 +22,12 @@ namespace OrcaMDF.Read
 		/// <summary>The LOB_DATA allocation unit, or 0 if the table has none.</summary>
 		internal long LobAllocationUnitID { get; }
 
+		internal Compression Compression { get; }
+
 		internal TableInfo(int objectID, string name, IReadOnlyList<ColumnInfo> columns, long inRowAllocationUnitID, PagePointer firstIam,
-			long lobAllocationUnitID)
+			long lobAllocationUnitID, Compression compression)
 		{
+			Compression = compression;
 			LobAllocationUnitID = lobAllocationUnitID;
 			FirstIam = firstIam;
 			ObjectID = objectID;

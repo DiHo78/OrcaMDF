@@ -38,7 +38,12 @@ namespace OrcaMDF.Read
 			RawType.BigInt("rowsetid"),
 			RawType.TinyInt("ownertype"),
 			RawType.Int("idmajor"),
-			RawType.Int("idminor")
+			RawType.Int("idminor"),
+			RawType.Int("numpart"),
+			RawType.Int("status"),
+			RawType.SmallInt("fgidfs"),
+			RawType.BigInt("rcrows"),
+			RawType.TinyInt("cmprlevel")
 		};
 
 		private static readonly IRawType[] sysschobjs = {
@@ -146,7 +151,7 @@ namespace OrcaMDF.Read
 
 				tables.Add(new TableInfo(objectID, (string)table["name"], tableColumns,
 					(long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0),
-					lobAllocUnit == null ? 0 : (long)lobAllocUnit["auid"]));
+					lobAllocUnit == null ? 0 : (long)lobAllocUnit["auid"], (Compression)(byte)rowset["cmprlevel"]));
 			}
 
 			return tables;

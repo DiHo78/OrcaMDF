@@ -1,13 +1,17 @@
+using OrcaMDF.Framework.SCSU;
 using OrcaMDF.RawCore.Records;
 using System;
 using System.Data.SqlTypes;
+using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 
 namespace OrcaMDF.Read
 {
 	/// <summary>
-	/// Decodes the values of a data record by the column layout from sys.sysrscols.
+	/// Decodes the values of a data record, uncompressed or ROW-compressed, by the column layout from
+	/// sys.sysrscols.
 	/// </summary>
 	internal static class RecordDecoder
 	{
@@ -45,6 +49,173 @@ namespace OrcaMDF.Read
 
 				return DecodeVariable(column, bytes);
 			}).ToArray();
+		}
+
+		// In a ROW-compressed record, the negative offset is the 1-based index into the CD array.
+		public static ColumnValue[] Decode(CompressedRecord record, TableInfo table)
+		{
+			return table.Columns.Select(column =>
+			{
+				if (column.LeafOffset >= 0)
+					throw new InvalidDataException("Column " + column.Name + " has no CD array index.");
+
+				int index = -column.LeafOffset - 1;
+
+				// Columns past the CD array, e.g. added after the row was written, are not verified.
+				if (index >= record.ColumnCount)
+					return Unreadable();
+
+				switch (record.Description(index))
+				{
+					case CompressedRecord.Null:
+						return new ColumnValue(null, ValueStatus.Null);
+
+					case CompressedRecord.TrueBit:
+						return column.SystemTypeID == SystemTypes.Bit ? Ok(true) : Unreadable();
+
+					case > CompressedRecord.TrueBit:
+						// 0xC is a page dictionary symbol, of PAGE compression; 0xD to 0xF are not used.
+						return Unreadable();
+				}
+
+				if (record.IsComplex(index))
+					// e.g. a row-overflow or LOB pointer, which is not verified in ROW-compressed records.
+					return new ColumnValue(null, ValueStatus.UnsupportedType);
+
+				return DecodeCompressed(column, record.Value(index));
+			}).ToArray();
+		}
+
+		// ROW compression stores integers, and datetime as one 8-byte integer, in as few bytes as needed;
+		// decimal as vardecimal; nvarchar with Unicode compression; the other types verified here as they
+		// are uncompressed. Other types are not verified in ROW-compressed records yet.
+		private static ColumnValue DecodeCompressed(ColumnInfo column, byte[] bytes)
+		{
+			switch (column.SystemTypeID)
+			{
+				case SystemTypes.Bit:
+					// A true bit is a CD description of its own; false is empty.
+					return bytes.Length == 0 ? Ok(false) : Unreadable();
+
+				case SystemTypes.Int:
+					return bytes.Length <= 4 ? Ok((int)CompressedInteger(bytes)) : Unreadable();
+
+				case SystemTypes.BigInt:
+					return bytes.Length <= 8 ? Ok(CompressedInteger(bytes)) : Unreadable();
+
+				case SystemTypes.DateTime:
+					if (bytes.Length > 8)
+						return Unreadable();
+
+					// Days since 1900-01-01 in the high 4 bytes, ticks of 1/300 s in the low 4 bytes.
+					long value = CompressedInteger(bytes);
+					return DecodeDateTime((int)(value >> 32), (int)value);
+
+				case SystemTypes.Decimal:
+				case SystemTypes.Numeric:
+					return DecodeVarDecimal(column, bytes);
+
+				case SystemTypes.UniqueIdentifier:
+					return bytes.Length == 16 ? Ok(new Guid(bytes)) : Unreadable();
+
+				case SystemTypes.DateTime2:
+					return bytes.Length == TimeLength(column.Scale) + 3 ? DecodeDateTime2(column.Scale, bytes) : Unreadable();
+
+				case SystemTypes.VarChar:
+					return DecodeVariable(column, bytes);
+
+				case SystemTypes.NVarChar:
+					// Unicode compression (SCSU) gives an odd length, if need be with a trailing SC0 tag; a value
+					// it would not make shorter is stored as UTF-16, with an even length.
+					if (bytes.Length % 2 == 0)
+						return DecodeVariable(column, bytes);
+
+					try
+					{
+						return Ok(new ScsuExpander().Expand(bytes));
+					}
+					catch (Exception)
+					{
+						return Unreadable();
+					}
+
+				default:
+					return new ColumnValue(null, ValueStatus.UnsupportedType);
+			}
+		}
+
+		// Big-endian, with the sign bit flipped; no bytes is 0.
+		private static long CompressedInteger(ReadOnlySpan<byte> bytes)
+		{
+			if (bytes.Length == 0)
+				return 0;
+
+			ulong value = 0;
+			foreach (byte b in bytes)
+				value = value << 8 | b;
+
+			int bits = bytes.Length * 8;
+			value ^= 1UL << (bits - 1);
+
+			// Sign-extends the value from its stored width.
+			return (long)(value << (64 - bits)) >> (64 - bits);
+		}
+
+		// vardecimal: a byte with the sign (0x80 for positive) and the exponent biased by 64, then the digits
+		// in groups of three, 10 bits each, most significant first. The value is d.ddd × 10^exponent.
+		// Trailing zero bits can be left out; no bytes is 0.
+		private static ColumnValue DecodeVarDecimal(ColumnInfo column, byte[] bytes)
+		{
+			if (bytes.Length == 0)
+				return DecimalValue(column, true, BigInteger.Zero);
+
+			bool positive = (bytes[0] & 0x80) != 0;
+			int exponent = (bytes[0] & 0x7F) - 64;
+			int bits = (bytes.Length - 1) * 8;
+			int groups = (bits + 9) / 10;
+
+			BigInteger digits = 0;
+
+			for (int group = 0; group < groups; group++)
+			{
+				int chunk = 0;
+
+				for (int bit = group * 10; bit < group * 10 + 10; bit++)
+					chunk = chunk << 1 | (bit < bits ? (bytes[1 + bit / 8] >> (7 - bit % 8)) & 1 : 0);
+
+				if (chunk > 999)
+					return Unreadable();
+
+				digits = digits * 1000 + chunk;
+			}
+
+			// The value in units of 10^-scale: digits × 10^(exponent + 1 − 3 × groups + scale).
+			int shift = exponent + 1 - 3 * groups + column.Scale;
+			BigInteger unscaled;
+
+			if (shift >= 0)
+				unscaled = digits * BigInteger.Pow(10, shift);
+			else
+			{
+				unscaled = BigInteger.DivRem(digits, BigInteger.Pow(10, -shift), out var remainder);
+				if (!remainder.IsZero)
+					return Unreadable();
+			}
+
+			if (unscaled >= BigInteger.Pow(10, column.Precision))
+				return Unreadable();
+
+			return DecimalValue(column, positive, unscaled);
+		}
+
+		private static ColumnValue DecimalValue(ColumnInfo column, bool positive, BigInteger unscaled)
+		{
+			var bytes = new byte[16];
+			unscaled.TryWriteBytes(bytes, out _, isUnsigned: true);
+
+			var ints = Enumerable.Range(0, 4).Select(i => BitConverter.ToInt32(bytes, i * 4)).ToArray();
+
+			return DecimalValue(new SqlDecimal(column.Precision, column.Scale, positive, ints));
 		}
 
 		private static ColumnValue DecodeFixed(ColumnInfo column, ReadOnlySpan<byte> data)
@@ -134,9 +305,11 @@ namespace OrcaMDF.Read
 		private static ColumnValue DecodeDateTime(ReadOnlySpan<byte> data)
 		{
 			// Ticks of 1/300 s since midnight, then days since 1900-01-01.
-			int ticks = BitConverter.ToInt32(data);
-			int days = BitConverter.ToInt32(data.Slice(4));
+			return DecodeDateTime(BitConverter.ToInt32(data.Slice(4)), BitConverter.ToInt32(data));
+		}
 
+		private static ColumnValue DecodeDateTime(int days, int ticks)
+		{
 			if (ticks < 0 || ticks >= 25920000 || days < -53690 || days > 2958463)
 				return new ColumnValue(null, ValueStatus.Unreadable);
 
@@ -223,8 +396,11 @@ namespace OrcaMDF.Read
 			for (int i = 0; i < intCount; i++)
 				ints[i] = BitConverter.ToInt32(data.Slice(1 + i * 4));
 
-			var value = new SqlDecimal(column.Precision, column.Scale, data[0] == 1, ints);
+			return DecimalValue(new SqlDecimal(column.Precision, column.Scale, data[0] == 1, ints));
+		}
 
+		private static ColumnValue DecimalValue(SqlDecimal value)
+		{
 			// System.Decimal holds up to 28-29 digits; larger values stay SqlDecimal.
 			try
 			{
