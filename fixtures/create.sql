@@ -568,6 +568,37 @@ SELECT
 FROM numbers;
 GO
 
+-- dbo.PartitionHeapTable and dbo.PartitionClusteredTable: partitioned by id into five partitions, the first
+-- of them, id < 0, empty.
+CREATE PARTITION FUNCTION OrcaPartitionFunction (int) AS RANGE RIGHT FOR VALUES (0, 100, 200, 300);
+CREATE PARTITION SCHEME OrcaPartitionScheme AS PARTITION OrcaPartitionFunction ALL TO ([PRIMARY]);
+GO
+
+CREATE TABLE dbo.PartitionHeapTable (
+	id int NOT NULL,
+	c_int int NOT NULL,
+	c_varchar varchar(100) NOT NULL
+) ON OrcaPartitionScheme (id);
+
+CREATE TABLE dbo.PartitionClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_varchar varchar(100) NOT NULL
+) ON OrcaPartitionScheme (id);
+GO
+
+WITH numbers AS (
+	SELECT TOP (400) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.PartitionClusteredTable
+SELECT n, n * 19, 'partition ' + CAST(n AS varchar(10))
+FROM numbers;
+
+INSERT INTO dbo.PartitionHeapTable
+SELECT * FROM dbo.PartitionClusteredTable ORDER BY id;
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

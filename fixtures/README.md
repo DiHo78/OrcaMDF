@@ -162,6 +162,15 @@ A clustered table (primary key `id`) with 1000 rows, n = 1 to 1000: `id int`, `c
 on, which turns off the ghost cleanup task, so they stay on their pages as 250 ghost records until the database
 goes offline. The other 750 rows are live.
 
+## dbo.PartitionHeapTable and dbo.PartitionClusteredTable
+
+A heap and a clustered table (primary key `id`) with the same 400 rows, n = 1 to 400: `id int`,
+`c_int int` = n × 19 and `c_varchar varchar(100)` = `partition ` + n, all NOT NULL. Both lie on the partition
+scheme `OrcaPartitionScheme`, `ALL TO ([PRIMARY])`, of the function `OrcaPartitionFunction`,
+`RANGE RIGHT FOR VALUES (0, 100, 200, 300)` on `id`: five partitions, holding id < 0 (empty), 1-99, 100-199,
+200-299 and 300-400. Each partition has its own rowset and IN_ROW_DATA allocation unit; the empty one has no
+pages.
+
 ## dbo.TypesTable
 
 A clustered table (primary key `id`) with 200 rows, n = 1 to 200. Every column but `id` is NULL-able and NULL when

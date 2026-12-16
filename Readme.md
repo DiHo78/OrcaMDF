@@ -85,7 +85,9 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | a table in a filegroup of two files, without the file of its first IAM page: the IAM chain ends there, the table gives no rows, and its report counts that one IAM page as missing | untested | verified | verified | verified | verified |
 | a table in a filegroup of three or more files with one of them missing | untested | untested | untested | untested | untested |
 | a database opened without its primary file, which holds the catalog | unsupported | unsupported | unsupported | unsupported | unsupported |
-| partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
+| partitioned uncompressed heaps and clustered tables (range function, five partitions, one of them empty, in one filegroup), every partition read through its own IAM chain | untested | verified | verified | verified | verified |
+| partitioned tables with compressed partitions or partitions in several filegroups | untested | untested | untested | untested | untested |
+| sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
 
 Database
 --------

@@ -14,35 +14,55 @@ namespace OrcaMDF.Read
 	{
 		public int ObjectID { get; }
 		public string Name { get; }
-		public IReadOnlyList<ColumnInfo> Columns { get; }
+		/// <summary>The columns, with the record layout of the first partition.</summary>
+		public IReadOnlyList<ColumnInfo> Columns => Partitions[0].Columns;
 
-		internal long InRowAllocationUnitID { get; }
-		internal PagePointer FirstIam { get; }
+		/// <summary>The partitions in partition number order; a table that is not partitioned has one.</summary>
+		internal IReadOnlyList<Partition> Partitions { get; }
 
-		/// <summary>The LOB_DATA allocation unit, or 0 if the table has none.</summary>
-		internal long LobAllocationUnitID { get; }
-
-		/// <summary>The ROW_OVERFLOW_DATA allocation unit, or 0 if the table has none.</summary>
-		internal long RowOverflowAllocationUnitID { get; }
-
-		internal Compression Compression { get; }
-
-		internal TableInfo(int objectID, string name, IReadOnlyList<ColumnInfo> columns, long inRowAllocationUnitID, PagePointer firstIam,
-			long lobAllocationUnitID, long rowOverflowAllocationUnitID, Compression compression)
+		internal TableInfo(int objectID, string name, IReadOnlyList<Partition> partitions)
 		{
-			Compression = compression;
-			LobAllocationUnitID = lobAllocationUnitID;
-			RowOverflowAllocationUnitID = rowOverflowAllocationUnitID;
-			FirstIam = firstIam;
 			ObjectID = objectID;
 			Name = name;
-			Columns = columns;
-			InRowAllocationUnitID = inRowAllocationUnitID;
+			Partitions = partitions;
 		}
 
 		public override string ToString()
 		{
 			return Name;
+		}
+	}
+
+	/// <summary>
+	/// One partition of a table: a rowset of its own, with its own allocation units and record layout.
+	/// </summary>
+	internal class Partition
+	{
+		/// <summary>The columns, with their offsets and null bits in this partition's records.</summary>
+		public IReadOnlyList<ColumnInfo> Columns { get; }
+
+		public long InRowAllocationUnitID { get; }
+
+		/// <summary>The first IAM page of the IN_ROW_DATA allocation unit; null for a partition with no pages.</summary>
+		public PagePointer FirstIam { get; }
+
+		/// <summary>The LOB_DATA allocation unit, or 0 if the partition has none.</summary>
+		public long LobAllocationUnitID { get; }
+
+		/// <summary>The ROW_OVERFLOW_DATA allocation unit, or 0 if the partition has none.</summary>
+		public long RowOverflowAllocationUnitID { get; }
+
+		public Compression Compression { get; }
+
+		public Partition(IReadOnlyList<ColumnInfo> columns, long inRowAllocationUnitID, PagePointer firstIam,
+			long lobAllocationUnitID, long rowOverflowAllocationUnitID, Compression compression)
+		{
+			Columns = columns;
+			InRowAllocationUnitID = inRowAllocationUnitID;
+			FirstIam = firstIam;
+			LobAllocationUnitID = lobAllocationUnitID;
+			RowOverflowAllocationUnitID = rowOverflowAllocationUnitID;
+			Compression = compression;
 		}
 	}
 

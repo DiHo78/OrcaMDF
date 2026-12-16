@@ -138,47 +138,59 @@ namespace OrcaMDF.Read
 			{
 				int objectID = (int)table["id"];
 
-				// A table is a heap (index id 0) or has a clustered index (index id 1).
-				var rowset = rowsets.Single(x => (int)x["idmajor"] == objectID && (int)x["idminor"] <= 1);
-				long rowsetID = (long)rowset["rowsetid"];
-				var allocUnit = inRowAllocUnits[rowsetID];
-
-				var layout = rscols.Where(x => (long)x["rsid"] == rowsetID).ToDictionary(x => (int)x["hbcolid"]);
-
-				var tableColumns = columns
-					.Where(x => (int)x["id"] == objectID && (short)x["number"] == 0)
-					.OrderBy(x => (int)x["colid"])
-					.Select(x =>
-					{
-						var rscol = layout[(int)x["colid"]];
-
-						return new ColumnInfo(
-							(int)x["colid"],
-							(string)x["name"],
-							(byte)x["xtype"],
-							(short)x["length"],
-							(byte)x["prec"],
-							(byte)x["scale"],
-							// status bit 0x1 marks a NOT NULL column.
-							((int)x["status"] & 1) == 0,
-							(short)((int)rscol["offset"] & 0xFFFF),
-							(short)((int)rscol["nullbit"] & 0xFFFF),
-							(byte)((short)rscol["bitpos"] & 0xFF));
-					})
+				// A table is a heap (index id 0) or has a clustered index (index id 1). Each of its partitions is a
+				// rowset of its own; numpart is the partition number.
+				var partitions = rowsets
+					.Where(x => (int)x["idmajor"] == objectID && (int)x["idminor"] <= 1)
+					.OrderBy(x => (int)x["numpart"])
+					.Select(rowset => ReadPartition(rowset, objectID, allocUnits, inRowAllocUnits, columns, rscols))
 					.ToList();
 
-				long allocUnitID(byte type)
-				{
-					var unit = allocUnits.FirstOrDefault(x => (byte)x["type"] == type && (long)x["ownerid"] == rowsetID);
-					return unit == null ? 0 : (long)unit["auid"];
-				}
-
-				tables.Add(new TableInfo(objectID, (string)table["name"], tableColumns,
-					(long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0),
-					allocUnitID(LobData), allocUnitID(RowOverflowData), (Compression)(byte)rowset["cmprlevel"]));
+				tables.Add(new TableInfo(objectID, (string)table["name"], partitions));
 			}
 
 			return (tables, dataFileIDs);
+		}
+
+		private static Partition ReadPartition(Dictionary<string, object> rowset, int objectID, List<Dictionary<string, object>> allocUnits,
+			Dictionary<long, Dictionary<string, object>> inRowAllocUnits, List<Dictionary<string, object>> columns,
+			List<Dictionary<string, object>> rscols)
+		{
+			long rowsetID = (long)rowset["rowsetid"];
+			var allocUnit = inRowAllocUnits[rowsetID];
+
+			var layout = rscols.Where(x => (long)x["rsid"] == rowsetID).ToDictionary(x => (int)x["hbcolid"]);
+
+			var partitionColumns = columns
+				.Where(x => (int)x["id"] == objectID && (short)x["number"] == 0)
+				.OrderBy(x => (int)x["colid"])
+				.Select(x =>
+				{
+					var rscol = layout[(int)x["colid"]];
+
+					return new ColumnInfo(
+						(int)x["colid"],
+						(string)x["name"],
+						(byte)x["xtype"],
+						(short)x["length"],
+						(byte)x["prec"],
+						(byte)x["scale"],
+						// status bit 0x1 marks a NOT NULL column.
+						((int)x["status"] & 1) == 0,
+						(short)((int)rscol["offset"] & 0xFFFF),
+						(short)((int)rscol["nullbit"] & 0xFFFF),
+						(byte)((short)rscol["bitpos"] & 0xFF));
+				})
+				.ToList();
+
+			long allocUnitID(byte type)
+			{
+				var unit = allocUnits.FirstOrDefault(x => (byte)x["type"] == type && (long)x["ownerid"] == rowsetID);
+				return unit == null ? 0 : (long)unit["auid"];
+			}
+
+			return new Partition(partitionColumns, (long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0),
+				allocUnitID(LobData), allocUnitID(RowOverflowData), (Compression)(byte)rowset["cmprlevel"]);
 		}
 
 		/// <summary>

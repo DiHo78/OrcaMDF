@@ -49,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(14 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(16 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -78,7 +78,8 @@ namespace OrcaMDF.Read.Tests
 			{
 				CollectionAssert.AreEqual(
 					new[] { "ClusteredTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
-						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable", "TypesTable", "XmlVariantTable" }
+						"OverflowTable", "PageClusteredTable", "PageHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
+						"RowHeapTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
 					reader.Tables.Select(x => x.Name));
 
@@ -188,7 +189,7 @@ namespace OrcaMDF.Read.Tests
 
 			// Page header byte 2, m_typeFlagBits, has 0x80 when the compression info follows the header at 96;
 			// its first byte has 0x02 for an anchor record and 0x04 for a dictionary.
-			var withInfo = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID)
+			var withInfo = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
 				.Select(x => (x.Bytes[2] & 0x80) != 0 ? x.Bytes[96] : -1)
 				.ToList();
 
@@ -204,7 +205,7 @@ namespace OrcaMDF.Read.Tests
 			var file = File.ReadAllBytes(FixturePath(version));
 			var source = new MemoryPageSource(file);
 			var table = new DataFileReader(source).Tables.Single(x => x.Name == "PageClusteredTable");
-			var page = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID).First(x => (x.Bytes[2] & 0x80) != 0);
+			var page = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID).First(x => (x.Bytes[2] & 0x80) != 0);
 
 			// The dictionary offset (bytes 3-4) or the size (bytes 5-6) of the compression info points past the page.
 			BitConverter.GetBytes((ushort)0xFFF0).CopyTo(file, page.PageID * 8192 + 96 + field);
@@ -386,7 +387,7 @@ namespace OrcaMDF.Read.Tests
 		// The pages of the table's LOB_DATA allocation unit.
 		private static IEnumerable<int> LobPages(byte[] file, string table)
 		{
-			long allocationUnitID = new DataFileReader(new MemoryPageSource(file)).Tables.Single(x => x.Name == table).LobAllocationUnitID;
+			long allocationUnitID = new DataFileReader(new MemoryPageSource(file)).Tables.Single(x => x.Name == table).Partitions[0].LobAllocationUnitID;
 
 			return Enumerable.Range(0, file.Length / 8192)
 				.Where(p => Pages.AllocationUnitID(new RawCore.RawPage(p, file.AsSpan(p * 8192, 8192).ToArray()).Header) == allocationUnitID);
@@ -512,7 +513,7 @@ namespace OrcaMDF.Read.Tests
 			var pointers = new List<RowOverflowPointer>();
 			int row = 0;
 
-			foreach (var page in new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID))
+			foreach (var page in new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID))
 			{
 				var records = page.Records.OfType<RawCore.Records.RawPrimaryRecord>().ToList();
 
@@ -711,7 +712,7 @@ namespace OrcaMDF.Read.Tests
 			var table = new DataFileReader(source).Tables.Single(x => x.Name == "XmlVariantTable");
 			int index = -table.Columns.Single(x => x.Name == columnName).LeafOffset - 1;
 
-			foreach (var page in new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID))
+			foreach (var page in new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID))
 				foreach (var record in page.Records.OfType<RawCore.Records.RawPrimaryRecord>())
 					if (BitConverter.ToInt32(record.FixedLengthData.ToArray(), 0) == n)
 					{
@@ -745,6 +746,44 @@ namespace OrcaMDF.Read.Tests
 			}
 		}
 
+		private static readonly object[] PartitionTableCases = FixtureFormulas.Versions
+			.SelectMany(v => FixtureFormulas.PartitionTables.Select(t => new object[] { v, t })).ToArray();
+
+		// The tables are partitioned into five partitions, the first of them empty; every partition has its
+		// own rowset and IAM chain.
+		[TestCaseSource(nameof(PartitionTableCases))]
+		public void ReadTable_PartitionTables_EveryRowOnceWithItsFormula(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToList();
+				var ids = rows.Select(x => (int)x["id"].Value).ToList();
+
+				CollectionAssert.AllItemsAreUnique(ids);
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.PartitionRowCount), ids);
+
+				foreach (var row in rows)
+					foreach (var expected in FixtureFormulas.ExpectedPartitionTable((int)row["id"].Value))
+						Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		[TestCaseSource(nameof(PartitionTableCases))]
+		public void PartitionTables_HaveFivePartitionsOneOfThemEmpty(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var partitions = reader.Tables.Single(x => x.Name == tableName).Partitions;
+
+				Assert.AreEqual(FixtureFormulas.PartitionCount, partitions.Count);
+				Assert.AreEqual(1, partitions.Count(x => x.FirstIam.IsNull));
+				Assert.AreEqual(FixtureFormulas.PartitionCount, partitions.Select(x => x.InRowAllocationUnitID).Distinct().Count());
+			}
+		}
+
 		// The fixture is only a test of versioning tags if the records in the file carry them: status byte A,
 		// bit 6. Every row was written with the setting on.
 		[TestCaseSource(nameof(VersionedTableCases))]
@@ -753,7 +792,7 @@ namespace OrcaMDF.Read.Tests
 			var file = File.ReadAllBytes(FixturePath(version));
 			var source = new MemoryPageSource(file);
 			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
-			var statusBytes = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID)
+			var statusBytes = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
 				.SelectMany(page => page.SlotArray.Select(offset => page.Bytes[offset]))
 				.ToList();
 
@@ -772,7 +811,7 @@ namespace OrcaMDF.Read.Tests
 			var file = File.ReadAllBytes(FixturePath(version));
 			var source = new MemoryPageSource(file);
 			var heap = new DataFileReader(source).Tables.Single(x => x.Name == "HeapTable");
-			int pageStart = new Pages(source).DataPages(heap.FirstIam, heap.InRowAllocationUnitID).First().PageID * 8192;
+			int pageStart = new Pages(source).DataPages(heap.Partitions[0].FirstIam, heap.Partitions[0].InRowAllocationUnitID).First().PageID * 8192;
 
 			// Status byte A of the first record, bits 1-3: record type 1 is a forwarded record.
 			int record = pageStart + BitConverter.ToInt16(file, pageStart + 8190);
@@ -845,7 +884,7 @@ namespace OrcaMDF.Read.Tests
 			var file = File.ReadAllBytes(FixturePath(version));
 			var source = new MemoryPageSource(file);
 			var table = new DataFileReader(source).Tables.Single(x => x.Name == "GhostTable");
-			var types = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID)
+			var types = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
 				.SelectMany(page => page.SlotArray.Select(offset => (RecordType)((page.Bytes[offset] & 0x0E) >> 1)))
 				.ToList();
 
@@ -920,7 +959,7 @@ namespace OrcaMDF.Read.Tests
 			short offset = page.SlotArray.ElementAt(slot);
 			var record = new RawCore.Records.RawPrimaryRecord(new ArrayDelimiter<byte>(page.Bytes, offset, page.Bytes.Length - offset));
 
-			return new Row(table.Columns, RecordDecoder.Decode(record, table, null, null, forwarded: true));
+			return new Row(table.Columns, RecordDecoder.Decode(record, table.Columns, null, null, forwarded: true));
 		}
 
 		// A record of a heap; for a forwarding stub, Target is the slot it points to. FileOffset is where it starts in the file.
@@ -933,7 +972,7 @@ namespace OrcaMDF.Read.Tests
 			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
 			var records = new List<HeapRecord>();
 
-			foreach (var page in new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID))
+			foreach (var page in new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID))
 			{
 				short slot = 0;
 
@@ -967,7 +1006,7 @@ namespace OrcaMDF.Read.Tests
 			var heap = new DataFileReader(new MemoryPageSource(file)).Tables.Single(x => x.Name == "HeapTable");
 
 			// The table's IAM page links to itself.
-			LinkToItself(file, heap.FirstIam.PageID);
+			LinkToItself(file, heap.Partitions[0].FirstIam.PageID);
 
 			var read = new DataFileReader(new MemoryPageSource(file)).ReadTable("HeapTable");
 
