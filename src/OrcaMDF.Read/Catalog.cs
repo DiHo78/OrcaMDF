@@ -14,6 +14,7 @@ namespace OrcaMDF.Read
 	{
 		private const byte InRowData = 1;
 		private const byte LobData = 2;
+		private const byte RowOverflowData = 3;
 
 		// The allocation unit of sys.sysrowsets is fixed: object id 5, index id 0.
 		private const long SysRowsetsAllocationUnitID = 5L << 16;
@@ -147,11 +148,15 @@ namespace OrcaMDF.Read
 					})
 					.ToList();
 
-				var lobAllocUnit = allocUnits.FirstOrDefault(x => (byte)x["type"] == LobData && (long)x["ownerid"] == rowsetID);
+				long allocUnitID(byte type)
+				{
+					var unit = allocUnits.FirstOrDefault(x => (byte)x["type"] == type && (long)x["ownerid"] == rowsetID);
+					return unit == null ? 0 : (long)unit["auid"];
+				}
 
 				tables.Add(new TableInfo(objectID, (string)table["name"], tableColumns,
 					(long)allocUnit["auid"], PagePointer.FromBytes((byte[])allocUnit["pgfirstiam"], 0),
-					lobAllocUnit == null ? 0 : (long)lobAllocUnit["auid"], (Compression)(byte)rowset["cmprlevel"]));
+					allocUnitID(LobData), allocUnitID(RowOverflowData), (Compression)(byte)rowset["cmprlevel"]));
 			}
 
 			return tables;

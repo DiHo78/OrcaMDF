@@ -44,7 +44,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(9, second.Tables.Count);
+						Assert.AreEqual(10, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -72,8 +72,8 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable", "PageClusteredTable", "PageHeapTable",
-						"RowClusteredTable", "RowHeapTable" },
+					new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable", "OverflowTable", "PageClusteredTable",
+						"PageHeapTable", "RowClusteredTable", "RowHeapTable" },
 					reader.Tables.Select(x => x.Name));
 
 				foreach (var table in reader.Tables.Where(x => Tables.Contains(x.Name)))
@@ -401,6 +401,134 @@ namespace OrcaMDF.Read.Tests
 			{
 				Directory.Delete(directory, true);
 			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_OverflowTable_EveryValueMatchesItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_varchar_1 varchar(8000)", "c_varchar_2 varchar(8000)", "c_varbinary_1 varbinary(8000)", "c_varbinary_2 varbinary(8000)" },
+					reader.Tables.Single(x => x.Name == "OverflowTable").Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable("OverflowTable");
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.OverflowRowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.OverflowRowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedOverflowTable(n))
+						AssertValue(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		// The fixture is only a test of row overflow if every variable-length column has values in the row
+		// and values on row-overflow pages.
+		[TestCaseSource(nameof(Versions))]
+		public void OverflowTable_HasInRowAndRowOverflowValuesInEveryColumn(string version)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var pointers = RowOverflowPointers(file);
+
+			foreach (string column in new[] { "c_varchar_1", "c_varchar_2", "c_varbinary_1", "c_varbinary_2" })
+			{
+				int overflow = pointers.Count(x => x.Column == column);
+				TestContext.Out.WriteLine(version + " " + column + ": " + (FixtureFormulas.OverflowRowCount - overflow) + " in row, " + overflow + " row-overflow");
+
+				Assert.Greater(overflow, 0, column);
+				Assert.Less(overflow, FixtureFormulas.OverflowRowCount / 2, column);
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_OverflowTable_GivesLobMissingForARowOverflowPointerPastTheEndOfTheFile(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstRowOverflowPointer(path, (file, pointer) => ((int)(file.Length / 8192) + 10, 0)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_OverflowTable_GivesLobMissingForARowOverflowPointerToItsOwnRecord(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstRowOverflowPointer(path, (file, pointer) => (pointer.PageID, pointer.Slot)));
+		}
+
+		// A LOB page of dbo.LobTable holds BLOB fragments, as a row-overflow page does, but of another
+		// allocation unit.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_OverflowTable_GivesLobMissingForARowOverflowPointerIntoAnotherAllocationUnit(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstRowOverflowPointer(path, (file, pointer) => (LobPages(file, "LobTable").First(p => file[p * 8192 + 1] == 3), 0)));
+		}
+
+		// Points the first row-overflow pointer of dbo.OverflowTable elsewhere, then expects exactly its value
+		// to read as LobMissing and all other values to match their formulas.
+		private static void PatchFirstRowOverflowPointer(string path, Func<byte[], RowOverflowPointer, (int PageID, short Slot)> target)
+		{
+			var file = File.ReadAllBytes(path);
+			var pointer = RowOverflowPointers(file).First();
+
+			// The 12-byte header, then the link: length (int), page id (int), file id (short), slot (short).
+			var (newPage, newSlot) = target(file, pointer);
+			BitConverter.GetBytes(newPage).CopyTo(file, pointer.FileOffset + 16);
+			BitConverter.GetBytes(newSlot).CopyTo(file, pointer.FileOffset + 22);
+			File.WriteAllBytes(path, file);
+
+			using (var reader = DataFileReader.Open(path))
+			{
+				var read = reader.ReadTable("OverflowTable");
+				var rows = read.Rows.ToList();
+
+				Assert.AreEqual(FixtureFormulas.OverflowRowCount, rows.Count);
+				Assert.AreEqual(0, read.Report.RowsFailed);
+
+				foreach (var row in rows)
+					foreach (var expected in FixtureFormulas.ExpectedOverflowTable((int)row["id"].Value))
+					{
+						if (row == rows[pointer.Row] && expected.Key == pointer.Column)
+							Assert.AreEqual(new ColumnValue(null, ValueStatus.LobMissing), row[expected.Key]);
+						else
+							AssertValue(expected.Value, row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+					}
+			}
+		}
+
+		// Row is the index of the row in the order the table is read; FileOffset is where the pointer starts in the file.
+		private record RowOverflowPointer(int Row, string Column, int FileOffset, int PageID, short Slot);
+
+		// The row-overflow pointers of dbo.OverflowTable: complex columns of type 2.
+		private static List<RowOverflowPointer> RowOverflowPointers(byte[] file)
+		{
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == "OverflowTable");
+			var pointers = new List<RowOverflowPointer>();
+			int row = 0;
+
+			foreach (var page in new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID))
+			{
+				var records = page.Records.OfType<RawCore.Records.RawPrimaryRecord>().ToList();
+
+				for (short slot = 0; slot < records.Count; slot++, row++)
+				{
+					var record = records[slot];
+
+					foreach (var column in table.Columns.Where(x => x.LeafOffset < 0))
+					{
+						// A record without variable-length columns, or without trailing ones, holds empty values there.
+						int index = -column.LeafOffset - 1;
+						if (record.VariableLengthOffsetValues == null || index >= record.VariableLengthOffsetValues.Count)
+							continue;
+
+						var value = record.VariableLengthOffsetValues[index];
+						if (record.VariableLengthOffsetArray[index] < 0 && value[0] == 2)
+							pointers.Add(new RowOverflowPointer(row, column.Name, page.PageID * 8192 + value.Offset, page.PageID, slot));
+					}
+				}
+			}
+
+			return pointers;
 		}
 
 		[Test]

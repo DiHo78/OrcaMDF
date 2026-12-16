@@ -18,7 +18,7 @@ namespace OrcaMDF.Read
 		// Fixed-length data starts after the status bytes and the 2-byte null bitmap offset.
 		private const int RecordHeaderLength = 4;
 
-		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table, LobReader lobs)
+		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table, LobReader lobs, LobReader rowOverflow)
 		{
 			byte[] fixedData = record.FixedLengthData.ToArray();
 
@@ -45,7 +45,7 @@ namespace OrcaMDF.Read
 
 				// The high bit of the offset marks a complex column, e.g. a pointer to the value's LOB pages.
 				if (values != null && index < values.Count && record.VariableLengthOffsetArray[index] < 0)
-					return DecodeComplex(column, bytes, lobs);
+					return DecodeComplex(column, bytes, lobs, rowOverflow);
 
 				return DecodeVariable(column, bytes);
 			}).ToArray();
@@ -282,8 +282,10 @@ namespace OrcaMDF.Read
 		}
 
 		// text, ntext and image point to their value with a 16-byte text pointer, unless 'text in row' is
-		// set; the (max) types, and text in row, with a BLOB inline root, complex column type 4.
-		private static ColumnValue DecodeComplex(ColumnInfo column, byte[] pointer, LobReader lobs)
+		// set; the (max) types, and text in row, with a BLOB inline root, complex column type 4. A value
+		// pushed off a row longer than 8060 bytes has a row-overflow pointer, complex column type 2: the
+		// same layout with one link, into the ROW_OVERFLOW_DATA pages.
+		private static ColumnValue DecodeComplex(ColumnInfo column, byte[] pointer, LobReader lobs, LobReader rowOverflow)
 		{
 			bool textType = column.SystemTypeID is SystemTypes.Text or SystemTypes.NText or SystemTypes.Image;
 			byte[] value;
@@ -292,8 +294,9 @@ namespace OrcaMDF.Read
 				value = lobs.ReadTextPointer(pointer);
 			else if (pointer.Length > 0 && pointer[0] == 4)
 				value = lobs.ReadInlineRoot(pointer);
+			else if (pointer.Length == 24 && pointer[0] == 2)
+				value = rowOverflow.ReadInlineRoot(pointer);
 			else
-				// e.g. a row-overflow pointer, complex column type 2, which is not read yet.
 				return new ColumnValue(null, ValueStatus.UnsupportedType);
 
 			return value == null ? new ColumnValue(null, ValueStatus.LobMissing) : DecodeVariable(column, value);

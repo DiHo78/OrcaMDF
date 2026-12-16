@@ -22,13 +22,17 @@ namespace OrcaMDF.Read
 		/// <summary>The LOB_DATA allocation unit, or 0 if the table has none.</summary>
 		internal long LobAllocationUnitID { get; }
 
+		/// <summary>The ROW_OVERFLOW_DATA allocation unit, or 0 if the table has none.</summary>
+		internal long RowOverflowAllocationUnitID { get; }
+
 		internal Compression Compression { get; }
 
 		internal TableInfo(int objectID, string name, IReadOnlyList<ColumnInfo> columns, long inRowAllocationUnitID, PagePointer firstIam,
-			long lobAllocationUnitID, Compression compression)
+			long lobAllocationUnitID, long rowOverflowAllocationUnitID, Compression compression)
 		{
 			Compression = compression;
 			LobAllocationUnitID = lobAllocationUnitID;
+			RowOverflowAllocationUnitID = rowOverflowAllocationUnitID;
 			FirstIam = firstIam;
 			ObjectID = objectID;
 			Name = name;
