@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using OrcaMDF.Framework;
 using OrcaMDF.Tests;
 using System;
 using System.Collections.Generic;
@@ -20,11 +21,14 @@ namespace OrcaMDF.Read.Tests
 			return Path.Combine("fixtures", version, "OrcaFixture.mdf");
 		}
 
+		private static JsonElement Metadata(string version)
+		{
+			return JsonDocument.Parse(File.ReadAllText(Path.Combine("fixtures", version, "metadata.json"))).RootElement;
+		}
+
 		private static JsonElement AllocationUnit(string version, string table)
 		{
-			var metadata = JsonDocument.Parse(File.ReadAllText(Path.Combine("fixtures", version, "metadata.json"))).RootElement;
-
-			return metadata.GetProperty("allocationUnits").EnumerateArray()
+			return Metadata(version).GetProperty("allocationUnits").EnumerateArray()
 				.Single(x => x.GetProperty("table").GetString() == table && x.GetProperty("type").GetString() == "IN_ROW_DATA");
 		}
 
@@ -44,7 +48,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(10, second.Tables.Count);
+						Assert.AreEqual(12, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -72,8 +76,8 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable", "OverflowTable", "PageClusteredTable",
-						"PageHeapTable", "RowClusteredTable", "RowHeapTable" },
+					new[] { "ClusteredTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
+						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable" },
 					reader.Tables.Select(x => x.Name));
 
 				foreach (var table in reader.Tables.Where(x => Tables.Contains(x.Name)))
@@ -556,15 +560,17 @@ namespace OrcaMDF.Read.Tests
 			}
 		}
 
+		// A forwarded record is read through the forwarding stub that points to it; one that no stub points
+		// to has lost its stub.
 		[TestCaseSource(nameof(Versions))]
-		public void ReadTable_CountsAForwardedRecordAsFailed(string version)
+		public void ReadTable_CountsAForwardedRecordWithoutStubAsFailed(string version)
 		{
 			var file = File.ReadAllBytes(FixturePath(version));
 			var source = new MemoryPageSource(file);
 			var heap = new DataFileReader(source).Tables.Single(x => x.Name == "HeapTable");
 			int pageStart = new Pages(source).DataPages(heap.FirstIam, heap.InRowAllocationUnitID).First().PageID * 8192;
 
-			// Status byte A of the first record, bits 1-3: record type 1 is a forwarded record, which is not read yet.
+			// Status byte A of the first record, bits 1-3: record type 1 is a forwarded record.
 			int record = pageStart + BitConverter.ToInt16(file, pageStart + 8190);
 			file[record] = (byte)((file[record] & ~0x0E) | (1 << 1));
 
@@ -573,6 +579,169 @@ namespace OrcaMDF.Read.Tests
 			Assert.AreEqual(FixtureFormulas.RowCount - 1, read.Rows.Count());
 			Assert.AreEqual(FixtureFormulas.RowCount - 1, read.Report.RowsRead);
 			Assert.AreEqual(1, read.Report.RowsFailed);
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ForwardedTable_ReturnsEveryRowOnceWithItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable("ForwardedTable");
+				var rows = read.Rows.ToList();
+
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.ForwardedRowCount), rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+					foreach (var expected in FixtureFormulas.ExpectedForwardedTable((int)row["id"].Value))
+						AssertValue(expected.Value, row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		// The fixture is only a test of forwarded records if the file holds them: as many forwarding stubs and
+		// forwarded records as SQL Server counted, and rows that were not forwarded.
+		[TestCaseSource(nameof(Versions))]
+		public void ForwardedTable_HoldsTheForwardedRecordsSqlServerCounted(string version)
+		{
+			var records = HeapRecords(File.ReadAllBytes(FixturePath(version)), "ForwardedTable");
+			long expected = Metadata(version).GetProperty("forwardedRecords").GetInt64();
+
+			TestContext.Out.WriteLine(version + ": " + expected + " forwarded records");
+			Assert.Greater(expected, 0);
+			Assert.AreEqual(expected, records.Count(x => x.Type == RecordType.ForwardingStub));
+			Assert.AreEqual(expected, records.Count(x => x.Type == RecordType.Forwarded));
+			Assert.AreEqual(FixtureFormulas.ForwardedRowCount - expected, records.Count(x => x.Type == RecordType.Primary));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_GhostTable_ReturnsOnlyTheLiveRows(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable("GhostTable");
+				var rows = read.Rows.ToList();
+
+				CollectionAssert.AreEqual(
+					Enumerable.Range(1, FixtureFormulas.GhostRowCount).Where(n => !FixtureFormulas.IsGhost(n)),
+					rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+					foreach (var expected in FixtureFormulas.ExpectedGhostTable((int)row["id"].Value))
+						AssertValue(expected.Value, row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		// The ghost records must be in the committed file, not only in SQL Server before it went offline.
+		[TestCaseSource(nameof(Versions))]
+		public void GhostTable_HoldsTheGhostRecordsTheMetadataNames(string version)
+		{
+			var file = File.ReadAllBytes(FixturePath(version));
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == "GhostTable");
+			var types = new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID)
+				.SelectMany(page => page.SlotArray.Select(offset => (RecordType)((page.Bytes[offset] & 0x0E) >> 1)))
+				.ToList();
+
+			Assert.AreEqual(Enumerable.Range(1, FixtureFormulas.GhostRowCount).Count(FixtureFormulas.IsGhost),
+				Metadata(version).GetProperty("ghostRecords").GetInt64());
+			Assert.AreEqual(Metadata(version).GetProperty("ghostRecords").GetInt64(), types.Count(x => x == RecordType.GhostData));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ForwardedTable_FailsTheRowOfAStubPointingToItself(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstForwardingStub(path, (file, stubs) => (stubs[0].PageID, stubs[0].Slot)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ForwardedTable_FailsTheRowOfAStubPointingToAnotherStub(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstForwardingStub(path, (file, stubs) => (stubs[1].PageID, stubs[1].Slot)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ForwardedTable_FailsTheRowOfAStubPointingToTheForwardedRecordOfAnotherStub(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstForwardingStub(path, (file, stubs) => (stubs[1].TargetPageID, stubs[1].TargetSlot)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ForwardedTable_FailsTheRowOfAStubPointingPastTheEndOfTheFile(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstForwardingStub(path, (file, stubs) => ((int)(file.Length / 8192) + 10, 0)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ForwardedTable_FailsTheRowOfAStubPointingIntoAnotherTable(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstForwardingStub(path, (file, stubs) => (HeapRecords(file, "HeapTable")[0].PageID, 0)));
+		}
+
+		// Points the first forwarding stub of dbo.ForwardedTable elsewhere. Its row is lost: the stub and the
+		// forwarded record no stub points to count as failed, and every other row is read once with its formula.
+		private static void PatchFirstForwardingStub(string path, Func<byte[], List<HeapRecord>, (int PageID, short Slot)> target)
+		{
+			var file = File.ReadAllBytes(path);
+			var stubs = HeapRecords(file, "ForwardedTable").Where(x => x.Type == RecordType.ForwardingStub).ToList();
+			int lost = int.Parse(System.Text.RegularExpressions.Regex.Match(
+				(string)ReadRecord(file, stubs[0].TargetPageID, stubs[0].TargetSlot, "ForwardedTable")["c_varchar"].Value, @"\d+").Value);
+
+			// The stub: status byte A, then page id (int), file id (short) and slot (short) of the forwarded record.
+			var (newPage, newSlot) = target(file, stubs);
+			BitConverter.GetBytes(newPage).CopyTo(file, stubs[0].FileOffset + 1);
+			BitConverter.GetBytes(newSlot).CopyTo(file, stubs[0].FileOffset + 7);
+			File.WriteAllBytes(path, file);
+
+			var read = new DataFileReader(new MemoryPageSource(file)).ReadTable("ForwardedTable");
+			var rows = read.Rows.ToList();
+
+			CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.ForwardedRowCount).Where(n => n != lost), rows.Select(x => (int)x["id"].Value));
+
+			foreach (var row in rows)
+				foreach (var expected in FixtureFormulas.ExpectedForwardedTable((int)row["id"].Value))
+					AssertValue(expected.Value, row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+
+			Assert.AreEqual(2, read.Report.RowsFailed);
+		}
+
+		// The values of the record in the given slot, decoded as a row of the table.
+		private static Row ReadRecord(byte[] file, int pageID, short slot, string tableName)
+		{
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
+			var page = new Pages(source).Get(new PagePointer(1, pageID));
+			short offset = page.SlotArray.ElementAt(slot);
+			var record = new RawCore.Records.RawPrimaryRecord(new ArrayDelimiter<byte>(page.Bytes, offset, page.Bytes.Length - offset));
+
+			return new Row(table.Columns, RecordDecoder.Decode(record, table, null, null));
+		}
+
+		// A record of a heap; for a forwarding stub, Target is the slot it points to. FileOffset is where it starts in the file.
+		private record HeapRecord(RecordType Type, int PageID, short Slot, int FileOffset, int TargetPageID, short TargetSlot);
+
+		// The records of the table's data pages, in the order the table is read.
+		private static List<HeapRecord> HeapRecords(byte[] file, string tableName)
+		{
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
+			var records = new List<HeapRecord>();
+
+			foreach (var page in new Pages(source).DataPages(table.FirstIam, table.InRowAllocationUnitID))
+			{
+				short slot = 0;
+
+				foreach (short offset in page.SlotArray)
+				{
+					var type = (RecordType)((page.Bytes[offset] & 0x0E) >> 1);
+					records.Add(new HeapRecord(type, page.PageID, slot++, page.PageID * 8192 + offset,
+						BitConverter.ToInt32(page.Bytes, offset + 1), BitConverter.ToInt16(page.Bytes, offset + 7)));
+				}
+			}
+
+			return records;
 		}
 
 		[TestCaseSource(nameof(Versions))]

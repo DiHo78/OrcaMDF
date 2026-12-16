@@ -1,4 +1,5 @@
 using OrcaMDF.Framework;
+using OrcaMDF.RawCore;
 using OrcaMDF.RawCore.Records;
 using System;
 using System.Collections.Generic;
@@ -95,6 +96,7 @@ namespace OrcaMDF.Read
 		{
 			var lobs = new LobReader(pages, table.LobAllocationUnitID);
 			var rowOverflow = new LobReader(pages, table.RowOverflowAllocationUnitID);
+			var forwarded = new ForwardedRecords();
 
 			foreach (var page in pages.DataPages(table.FirstIam, table.InRowAllocationUnitID))
 			{
@@ -104,7 +106,7 @@ namespace OrcaMDF.Read
 				{
 					Compression.Row => DecodeCompressed(page, null),
 					Compression.Page => DecodePageCompressed(page),
-					_ => Decode(page, lobs, rowOverflow)
+					_ => Decode(page, lobs, rowOverflow, forwarded)
 				};
 
 				// A record that cannot be read is null.
@@ -123,22 +125,92 @@ namespace OrcaMDF.Read
 					yield return new Row(table.Columns, values);
 				}
 			}
+
+			// A forwarded record that no forwarding stub led to has lost its stub.
+			Report.RowsFailed += forwarded.Unreached;
 		}
 
-		private IEnumerable<ColumnValue[]> Decode(DataPage page, LobReader lobs, LobReader rowOverflow)
+		// The forwarded records of a heap, found on its pages and reached through forwarding stubs.
+		private class ForwardedRecords
 		{
-			foreach (var record in page.Records)
+			private readonly HashSet<(PagePointer, int)> found = new();
+			private readonly HashSet<(PagePointer, int)> reached = new();
+
+			public void Found(PagePointer page, int slot) => found.Add((page, slot));
+
+			public bool Reach(PagePointer page, int slot) => reached.Add((page, slot));
+
+			public int Unreached => found.Count(x => !reached.Contains(x));
+		}
+
+		private IEnumerable<ColumnValue[]> Decode(DataPage page, LobReader lobs, LobReader rowOverflow, ForwardedRecords forwarded)
+		{
+			var pointer = new PagePointer(page.Header.FileID, page.PageID);
+			int slot = 0;
+
+			foreach (short offset in page.SlotArray)
 			{
-				// Ghost records are deleted rows. A forwarding stub points to a forwarded record,
-				// which holds the row but is not read yet.
-				if (record.Type == RecordType.Forwarded)
-					yield return null;
+				// Ghost records are deleted rows. A forwarded record holds a heap row that SQL Server moved off
+				// its page; it is read through the forwarding stub left in its place.
+				switch (RecordTypeAt(page.Bytes, offset))
+				{
+					case RecordType.Primary:
+						yield return TryDecode(() => RecordDecoder.Decode(PrimaryRecordAt(page.Bytes, offset), table, lobs, rowOverflow));
+						break;
 
-				if (record is not RawPrimaryRecord primary)
-					continue;
+					case RecordType.ForwardingStub:
+						yield return TryDecode(() => DecodeForwarded(pointer, slot, page.Bytes, offset, forwarded, lobs, rowOverflow));
+						break;
 
-				yield return TryDecode(() => RecordDecoder.Decode(primary, table, lobs, rowOverflow));
+					case RecordType.Forwarded:
+						forwarded.Found(pointer, slot);
+						break;
+				}
+
+				slot++;
 			}
+		}
+
+		// A forwarding stub holds the page id (int), file id (short) and slot (short) of its forwarded record.
+		// The forwarded record ends with a back pointer to the stub: a complex column of type 1024, then the
+		// stub's page id, file id and slot. A stub that leads elsewhere, e.g. to another stub, to another
+		// table or to the forwarded record of another stub, fails its row, so that no row is read twice.
+		private ColumnValue[] DecodeForwarded(PagePointer stubPage, int stubSlot, byte[] stubBytes, short stubOffset,
+			ForwardedRecords forwarded, LobReader lobs, LobReader rowOverflow)
+		{
+			var target = PagePointer.FromBytes(stubBytes, stubOffset + 1);
+			short targetSlot = BitConverter.ToInt16(stubBytes, stubOffset + 7);
+
+			var page = pages.Get(target);
+			if (page.Header.Type != PageType.Data || Pages.AllocationUnitID(page.Header) != table.InRowAllocationUnitID
+				|| targetSlot < 0 || targetSlot >= page.Header.SlotCnt)
+				return null;
+
+			short offset = page.SlotArray.ElementAt(targetSlot);
+			if (RecordTypeAt(page.Bytes, offset) != RecordType.Forwarded)
+				return null;
+
+			var record = PrimaryRecordAt(page.Bytes, offset);
+			var values = record.VariableLengthOffsetValues;
+			byte[] back = values?.Count > 0 && record.VariableLengthOffsetArray[^1] < 0 ? values[^1].ToArray() : null;
+
+			if (back == null || back.Length != 10 || BitConverter.ToInt16(back, 0) != 1024
+				|| PagePointer.FromBytes(back, 2) != stubPage || BitConverter.ToInt16(back, 8) != stubSlot
+				|| !forwarded.Reach(target, targetSlot))
+				return null;
+
+			return RecordDecoder.Decode(record, table, lobs, rowOverflow);
+		}
+
+		// Status byte A, bits 1-3.
+		private static RecordType RecordTypeAt(byte[] page, short offset)
+		{
+			return (RecordType)((page[offset] & 0x0E) >> 1);
+		}
+
+		private static RawPrimaryRecord PrimaryRecordAt(byte[] page, short offset)
+		{
+			return new RawPrimaryRecord(new ArrayDelimiter<byte>(page, offset, page.Length - offset));
 		}
 
 		// Compression info that cannot be read fails every record of its page.

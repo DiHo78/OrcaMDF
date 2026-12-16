@@ -65,7 +65,9 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | damaged row-overflow pointers (past the end of the file, into another allocation unit, to a record that is no row-overflow value), which come back ```LobMissing``` | untested | verified | verified | verified | verified |
 | row overflow of ```nvarchar```, and in heaps | untested | untested | untested | untested | untested |
 | row overflow in ROW- and PAGE-compressed tables, which comes back ```UnsupportedType``` | unsupported | unsupported | unsupported | unsupported | unsupported |
-| forwarded records | unsupported | unsupported | unsupported | unsupported | unsupported |
+| forwarded records in uncompressed heaps, each row read once through its forwarding stub | untested | verified | verified | verified | verified |
+| damaged forwarding stubs (pointing to themselves, to another stub, to the forwarded record of another stub, past the end of the file, into another table) and forwarded records without a stub, which count as failed rows | untested | verified | verified | verified | verified |
+| ghost records (deleted rows) in uncompressed tables, which are left out | untested | verified | verified | verified | verified |
 | versioning tags (RCSI, snapshot isolation, ADR) | untested | untested | untested | untested | untested |
 | several data files, partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
 
