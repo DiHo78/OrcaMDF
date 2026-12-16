@@ -16,7 +16,7 @@ namespace OrcaMDF.Read
 		/// <summary>The column's type is not supported yet; no value is given.</summary>
 		UnsupportedType,
 
-		/// <summary>The value is stored off-row and its pages are missing.</summary>
+		/// <summary>The value is stored off-row and its pages are missing or damaged.</summary>
 		LobMissing
 	}
 

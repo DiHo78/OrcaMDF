@@ -34,7 +34,12 @@ namespace OrcaMDF.Read
 
 		public RawPage Get(PagePointer pointer)
 		{
-			return new RawPage(pointer.PageID, source.GetPage(pointer.FileID, pointer.PageID));
+			return new RawPage(pointer.PageID, GetBytes(pointer));
+		}
+
+		public byte[] GetBytes(PagePointer pointer)
+		{
+			return source.GetPage(pointer.FileID, pointer.PageID);
 		}
 
 		/// <summary>

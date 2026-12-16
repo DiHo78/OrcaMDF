@@ -39,7 +39,7 @@ using (var reader = DataFileReader.Open("Sales.mdf"))
 }
 ```
 
-Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes cannot be decoded with certainty), ```UnsupportedType``` or ```LobMissing```. A value is given only with ```Ok```. The report of a table counts pages read, rows read, rows failed and the values per status per column, once the rows have been enumerated. The transaction log is not applied, so the rows can be transactionally inconsistent. The engine reads its pages through ```IPageSource```; ```DataFilePageSource``` reads them from data files.
+Every value carries a status: ```Ok```, ```Null```, ```Unreadable``` (the bytes cannot be decoded with certainty), ```UnsupportedType``` or ```LobMissing```. A value is given only with ```Ok```. ```LobMissing``` marks an off-row value whose LOB pages are missing, belong to another table, or link in a loop. The report of a table counts pages read, rows read, rows failed and the values per status per column, once the rows have been enumerated. The transaction log is not applied, so the rows can be transactionally inconsistent. The engine reads its pages through ```IPageSource```; ```DataFilePageSource``` reads them from data files.
 
 ### Compatibility matrix
 
@@ -56,7 +56,10 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | no compression | untested | verified | verified | verified | verified |
 | ROW and PAGE compression | unsupported | unsupported | unsupported | unsupported | unsupported |
 | heap, clustered index | untested | verified | verified | verified | verified |
-| off-row LOBs, row overflow | unsupported | unsupported | unsupported | unsupported | unsupported |
+| ```varchar(max)```, ```nvarchar(max)```, ```varbinary(max)```, ```text```, ```ntext```, ```image```, in row and off-row up to 1.1 MB, ```text in row``` on and off (```varchar(max)``` and ```text``` ASCII, as ```varchar```) | untested | verified | verified | verified | verified |
+| off-row LOB values with more than one level of INTERNAL LOB pages (over about 4 MB) | untested | untested | untested | untested | untested |
+| damaged LOB pointers and overwritten LOB pages, which come back ```LobMissing``` | untested | verified | verified | verified | verified |
+| row overflow (```varchar```, ```nvarchar```, ```varbinary``` pushed off-row), which comes back ```UnsupportedType``` | unsupported | unsupported | unsupported | unsupported | unsupported |
 | forwarded records | unsupported | unsupported | unsupported | unsupported | unsupported |
 | versioning tags (RCSI, snapshot isolation, ADR) | untested | untested | untested | untested | untested |
 | several data files, partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |

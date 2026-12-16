@@ -156,3 +156,72 @@ SELECT
 	TODATETIMEOFFSET(CAST(DATEADD(nanosecond, frac7 * 100, DATEADD(second, secs, DATEADD(day, days, CAST('0001-01-01' AS datetime2(7))))) AS datetime2(7)), offset)
 FROM parts;
 GO
+
+-- dbo.LobTable: the six LOB types, with NULL, empty, short, exactly 8000 bytes and longer values.
+CREATE TABLE dbo.LobTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_varcharmax varchar(max) NULL,
+	c_nvarcharmax nvarchar(max) NULL,
+	c_varbinarymax varbinary(max) NULL,
+	c_text text NULL,
+	c_ntext ntext NULL,
+	c_image image NULL
+);
+
+-- Short text, ntext and image values are stored in the row, as for the (max) types.
+EXEC sp_tableoption 'dbo.LobTable', 'text in row', 'ON';
+GO
+
+DECLARE @chars varchar(max) = REPLICATE(CAST('ABCDEFGHIJKLMNOPQRSTUVWXYZ' AS varchar(max)), 42400);
+DECLARE @nchars nvarchar(max) = REPLICATE(CAST(N'äöü€ßÆØÅabcdefg' AS nvarchar(max)), 36700);
+DECLARE @bytes varbinary(max) = 0x;
+DECLARE @i int = 0;
+WHILE @i < 256
+BEGIN
+	SET @bytes = @bytes + CAST(@i AS binary(1));
+	SET @i = @i + 1;
+END;
+SET @bytes = CAST(REPLICATE(CAST(@bytes AS varchar(max)), 400) AS varbinary(max));
+
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+),
+lengths AS (
+	SELECT
+		n,
+		CASE
+			WHEN n = 1 THEN 100000
+			WHEN n % 5 = 0 THEN NULL
+			WHEN n % 5 = 1 THEN 0
+			WHEN n % 5 = 2 THEN 2 * (n % 30) + 2
+			WHEN n % 5 = 3 THEN 8000
+			ELSE 8002 + 2 * (n * 53 % 4000)
+		END AS len
+	FROM numbers
+)
+INSERT INTO dbo.LobTable
+SELECT
+	n,
+	SUBSTRING(@chars, n % 26 + 1, len),
+	SUBSTRING(@nchars, n % 15 + 1, CASE WHEN n = 1 THEN 1100000 ELSE len END / 2),
+	SUBSTRING(@bytes, n % 256 + 1, len),
+	CAST(SUBSTRING(@chars, n % 26 + 1, len) AS text),
+	CAST(SUBSTRING(@nchars, n % 15 + 1, len / 2) AS ntext),
+	CAST(SUBSTRING(@bytes, n % 256 + 1, len) AS image)
+FROM lengths;
+GO
+
+-- dbo.LobTextPointerTable: the text, ntext and image values of dbo.LobTable with the default storage,
+-- where every non-NULL value is stored off-row behind a 16-byte text pointer.
+CREATE TABLE dbo.LobTextPointerTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_text text NULL,
+	c_ntext ntext NULL,
+	c_image image NULL
+);
+
+INSERT INTO dbo.LobTextPointerTable
+SELECT id, c_text, c_ntext, c_image
+FROM dbo.LobTable;
+GO

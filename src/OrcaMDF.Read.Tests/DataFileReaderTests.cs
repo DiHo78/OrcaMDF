@@ -42,7 +42,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(3, second.Tables.Count);
+						Assert.AreEqual(5, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -69,9 +69,10 @@ namespace OrcaMDF.Read.Tests
 		{
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
-				CollectionAssert.AreEqual(new[] { "ClusteredTable", "DateTimeTable", "HeapTable" }, reader.Tables.Select(x => x.Name));
+				CollectionAssert.AreEqual(new[] { "ClusteredTable", "DateTimeTable", "HeapTable", "LobTable", "LobTextPointerTable" },
+					reader.Tables.Select(x => x.Name));
 
-				foreach (var table in reader.Tables.Where(x => x.Name != "DateTimeTable"))
+				foreach (var table in reader.Tables.Where(x => Tables.Contains(x.Name)))
 				{
 					Assert.AreEqual(AllocationUnit(version, table.Name).GetProperty("objectId").GetInt32(), table.ObjectID);
 
@@ -140,6 +141,166 @@ namespace OrcaMDF.Read.Tests
 						Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), rows[n][expected.Key], "row " + n + ", " + expected.Key);
 
 				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		private static readonly string[] LobTables = { "LobTable", "LobTextPointerTable" };
+
+		[Test]
+		public void ReadTable_LobTables_EveryValueMatchesItsFormula(
+			[ValueSource(nameof(Versions))] string version,
+			[ValueSource(nameof(LobTables))] string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var types = reader.Tables.Single(x => x.Name == tableName).Columns.ToDictionary(x => x.Name, x => x.TypeName);
+				var expectedTypes = new Dictionary<string, string>
+				{
+					["id"] = "int",
+					["c_varcharmax"] = "varchar(max)",
+					["c_nvarcharmax"] = "nvarchar(max)",
+					["c_varbinarymax"] = "varbinary(max)",
+					["c_text"] = "text",
+					["c_ntext"] = "ntext",
+					["c_image"] = "image"
+				};
+				CollectionAssert.AreEquivalent(expectedTypes.Where(x => types.ContainsKey(x.Key)), types);
+
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.LobRowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.LobRowCount; n++)
+					foreach (var column in types.Keys)
+						AssertValue(FixtureFormulas.ExpectedLobTable(n)[column], rows[n][column], "row " + n + ", " + column);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_LobTable_GivesLobMissingForTheValueOnAnOverwrittenLobPage(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				// The page holds one record: a DATA structure (4-byte record header, blob id, type) with the
+				// 8000 bytes of row 3. c_varcharmax and c_text hold the same bytes.
+				var file = File.ReadAllBytes(path);
+				var value = System.Text.Encoding.ASCII.GetBytes((string)FixtureFormulas.ExpectedLobTable(3)["c_varcharmax"]);
+				int pageID = LobPages(file, "LobTable").First(p =>
+					BitConverter.ToInt16(file, p * 8192 + 22) == 1
+					&& BitConverter.ToInt16(file, p * 8192 + 96 + 2) == 4 + 10 + value.Length
+					&& file.AsSpan(p * 8192 + 96 + 14, value.Length).SequenceEqual(value));
+
+				Array.Clear(file, pageID * 8192, 8192);
+				File.WriteAllBytes(path, file);
+
+				var missing = ReadLobTableExpectingOkElse(path, ValueStatus.LobMissing);
+
+				Assert.AreEqual(1, missing.Count);
+				CollectionAssert.IsSubsetOf(missing, new[] { "row 3, c_varcharmax", "row 3, c_text" });
+			});
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_LobTable_GivesLobMissingForALobPointerToItself(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstInternalLobLink(path, (pageID, slot) => (pageID, slot)));
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_LobTable_GivesLobMissingForALobPointerPastTheEndOfTheFile(string version)
+		{
+			WithFixtureCopy(version, path => PatchFirstInternalLobLink(path, (pageID, slot) => ((int)(new FileInfo(path).Length / 8192) + 10, 0)));
+		}
+
+		// Points the first link of the first INTERNAL LOB record of dbo.LobTable elsewhere, then expects
+		// the values below it to read as LobMissing and all other values to match their formulas.
+		private static void PatchFirstInternalLobLink(string path, Func<int, short, (int PageID, short Slot)> target)
+		{
+			var file = File.ReadAllBytes(path);
+			int pageID = LobPages(file, "LobTable").First(p => file[p * 8192 + 1] == 4);
+			int record = pageID * 8192 + BitConverter.ToInt16(file, pageID * 8192 + 8190);
+
+			// The LOB structure starts after the 4-byte record header: blob id, type 2 (INTERNAL), then
+			// links of 16 bytes from byte 16: offset, page id, file id, slot.
+			Assert.AreEqual(2, BitConverter.ToInt16(file, record + 4 + 8));
+			var (newPage, newSlot) = target(pageID, 0);
+			BitConverter.GetBytes(newPage).CopyTo(file, record + 4 + 16 + 8);
+			BitConverter.GetBytes(newSlot).CopyTo(file, record + 4 + 16 + 14);
+			File.WriteAllBytes(path, file);
+
+			var missing = ReadLobTableExpectingOkElse(path, ValueStatus.LobMissing);
+
+			Assert.IsNotEmpty(missing);
+		}
+
+		// Reads dbo.LobTable and checks every value against its formula, but values with the given status.
+		// Returns those values as "row n, column".
+		private static List<string> ReadLobTableExpectingOkElse(string path, ValueStatus status)
+		{
+			var withStatus = new List<string>();
+
+			using (var reader = DataFileReader.Open(path))
+			{
+				var read = reader.ReadTable("LobTable");
+				var rows = read.Rows.ToList();
+
+				Assert.AreEqual(FixtureFormulas.LobRowCount, rows.Count);
+				Assert.AreEqual(0, read.Report.RowsFailed);
+
+				foreach (var row in rows)
+				{
+					int n = (int)row["id"].Value;
+
+					foreach (var expected in FixtureFormulas.ExpectedLobTable(n))
+					{
+						string name = "row " + n + ", " + expected.Key;
+
+						if (row[expected.Key].Status == status)
+						{
+							Assert.IsNull(row[expected.Key].Value, name);
+							withStatus.Add(name);
+						}
+						else
+							AssertValue(expected.Value, row[expected.Key], name);
+					}
+				}
+			}
+
+			return withStatus;
+		}
+
+		private static void AssertValue(object expected, ColumnValue actual, string name)
+		{
+			Assert.AreEqual(expected == null ? ValueStatus.Null : ValueStatus.Ok, actual.Status, name);
+			Assert.AreEqual(expected, actual.Value, name);
+		}
+
+		// The pages of the table's LOB_DATA allocation unit.
+		private static IEnumerable<int> LobPages(byte[] file, string table)
+		{
+			long allocationUnitID = new DataFileReader(new MemoryPageSource(file)).Tables.Single(x => x.Name == table).LobAllocationUnitID;
+
+			return Enumerable.Range(0, file.Length / 8192)
+				.Where(p => Pages.AllocationUnitID(new RawCore.RawPage(p, file.AsSpan(p * 8192, 8192).ToArray()).Header) == allocationUnitID);
+		}
+
+		private static void WithFixtureCopy(string version, Action<string> test)
+		{
+			string directory = Path.Combine(Path.GetTempPath(), "orcamdf-" + Guid.NewGuid());
+			Directory.CreateDirectory(directory);
+
+			try
+			{
+				string path = Path.Combine(directory, "OrcaFixture.mdf");
+				File.Copy(FixturePath(version), path);
+				test(path);
+			}
+			finally
+			{
+				Directory.Delete(directory, true);
 			}
 		}
 
