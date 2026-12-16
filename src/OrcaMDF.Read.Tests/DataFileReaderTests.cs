@@ -48,7 +48,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(12 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(13 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,7 +77,7 @@ namespace OrcaMDF.Read.Tests
 			{
 				CollectionAssert.AreEqual(
 					new[] { "ClusteredTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
-						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable" }
+						"OverflowTable", "PageClusteredTable", "PageHeapTable", "RowClusteredTable", "RowHeapTable", "TypesTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
 					reader.Tables.Select(x => x.Name));
 
@@ -558,6 +558,41 @@ namespace OrcaMDF.Read.Tests
 				Assert.AreEqual(Counts(ok: 800, nul: 200), report.ValuesPerStatus["c_nullable"]);
 				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_datetime2"]);
 				Assert.AreEqual(Counts(ok: 1000), report.ValuesPerStatus["c_nvarchar"]);
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_TypesTable_EveryValueMatchesItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_char char(10)", "c_nchar nchar(10)", "c_binary binary(8)", "c_varbinary varbinary(20)", "c_tinyint tinyint",
+						"c_smallint smallint", "c_money money", "c_smallmoney smallmoney", "c_float float", "c_real real",
+						"c_numeric_5_2 numeric(5,2)", "c_numeric_15_5 numeric(15,5)", "c_numeric_28_10 numeric(28,10)", "c_numeric_38_0 numeric(38,0)",
+						"c_smalldatetime smalldatetime" },
+					reader.Tables.Single(x => x.Name == "TypesTable").Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable("TypesTable");
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.TypesRowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.TypesRowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedTypesTable(n))
+					{
+						string name = "row " + n + ", " + expected.Key;
+						var actual = rows[n][expected.Key];
+						AssertValue(expected.Value, actual, name);
+
+						// float and real compare bit for bit.
+						if (expected.Value is double d)
+							Assert.AreEqual(BitConverter.DoubleToInt64Bits(d), BitConverter.DoubleToInt64Bits((double)actual.Value), name);
+						else if (expected.Value is float f)
+							Assert.AreEqual(BitConverter.SingleToInt32Bits(f), BitConverter.SingleToInt32Bits((float)actual.Value), name);
+					}
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
 			}
 		}
 

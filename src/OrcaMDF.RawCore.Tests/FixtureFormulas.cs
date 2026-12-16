@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Data.SqlTypes;
 using System.Linq;
+using System.Numerics;
 
 namespace OrcaMDF.Tests
 {
@@ -249,6 +251,62 @@ namespace OrcaMDF.Tests
 				["c_int"] = n % 2 == 0 ? n * 17 : n * 13,
 				["c_varchar"] = (n % 2 == 0 ? "updated " : "before ") + n
 			};
+		}
+
+		public const int TypesRowCount = 200;
+
+		/// <summary>
+		/// Every column of row n of dbo.TypesTable; null for NULL. char and nchar values include their padding.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedTypesTable(int n)
+		{
+			var expected = new Dictionary<string, object> { ["id"] = n };
+			bool isNull = n % 10 == 0;
+			int sign = 1 - 2 * (n % 2);
+			string maxNumeric38 = new string('9', 38);
+
+			expected["c_char"] = (n switch { 1 => "", 2 => new string('~', 10), _ => "c" + n }).PadRight(10);
+			expected["c_nchar"] = (n switch { 1 => "", 2 => new string('€', 10), _ => "ä" + n }).PadRight(10);
+			expected["c_binary"] = n switch { 1 => new byte[8], 2 => Enumerable.Repeat((byte)0xFF, 8).ToArray(), _ => BigEndian(n * 2654435761L) };
+			expected["c_varbinary"] = n switch { 1 => new byte[0], 2 => Enumerable.Repeat((byte)0xFF, 20).ToArray(), _ => BigEndian(n * 1000003) };
+			expected["c_tinyint"] = n switch { 1 => (byte)0, 2 => (byte)255, _ => (byte)n };
+			expected["c_smallint"] = n switch { 1 => short.MinValue, 2 => short.MaxValue, _ => (short)(n * 157 - 16000) };
+			expected["c_money"] = n switch { 1 => -922337203685477.5808m, 2 => 922337203685477.5807m, _ => n * 12345.6789m - 1000000 };
+			expected["c_smallmoney"] = n switch { 1 => -214748.3648m, 2 => 214748.3647m, _ => n * 123.4567m - 10000 };
+			expected["c_float"] = n switch { 1 => -double.MaxValue, 2 => double.MaxValue, _ => sign * (double)n / 7 * Math.Pow(2, n % 40 - 20) };
+			expected["c_real"] = n switch { 1 => -float.MaxValue, 2 => float.MaxValue, _ => (float)(sign * (double)n / 7) };
+			expected["c_numeric_5_2"] = n switch { 1 => -999.99m, 2 => 999.99m, _ => (n * 37 - 99999) / 100m };
+			expected["c_numeric_15_5"] = n switch { 1 => -9999999999.99999m, 2 => 9999999999.99999m, _ => n * 123456.78901m - 5000000 };
+			expected["c_numeric_28_10"] = n switch
+			{
+				1 => -999999999999999999.9999999999m,
+				2 => 999999999999999999.9999999999m,
+				_ => n * 1234567890123.4567890123m
+			};
+			// numeric(38,0) values exceed System.Decimal; the read API gives them as SqlDecimal.
+			expected["c_numeric_38_0"] = SqlDecimal.Parse(n switch { 1 => "-" + maxNumeric38, 2 => maxNumeric38, _ => (n * BigInteger.Pow(10, 30) + n).ToString() });
+			expected["c_smalldatetime"] = n switch
+			{
+				1 => new DateTime(1900, 1, 1),
+				2 => new DateTime(2079, 6, 6, 23, 59, 0),
+				_ => new DateTime(1900, 1, 1).AddDays(n * 211).AddMinutes(n * 997 % 1440)
+			};
+
+			if (isNull)
+				foreach (var column in expected.Keys.Where(x => x != "id").ToList())
+					expected[column] = null;
+
+			return expected;
+		}
+
+		private static byte[] BigEndian(long value)
+		{
+			return BitConverter.GetBytes(value).Reverse().ToArray();
+		}
+
+		private static byte[] BigEndian(int value)
+		{
+			return BitConverter.GetBytes(value).Reverse().ToArray();
 		}
 
 		// "ABC...Z" repeated, from letter n mod 26.

@@ -251,11 +251,41 @@ namespace OrcaMDF.Read
 		{
 			switch (column.SystemTypeID)
 			{
+				case SystemTypes.TinyInt:
+					return Ok(data[0]);
+
+				case SystemTypes.SmallInt:
+					return Ok(BitConverter.ToInt16(data));
+
 				case SystemTypes.Int:
 					return Ok(BitConverter.ToInt32(data));
 
 				case SystemTypes.BigInt:
 					return Ok(BitConverter.ToInt64(data));
+
+				case SystemTypes.Real:
+					return Ok(BitConverter.ToSingle(data));
+
+				case SystemTypes.Float:
+					return Ok(BitConverter.ToDouble(data));
+
+				case SystemTypes.Money:
+					// Units of 1/10000.
+					return Ok(MoneyValue(BitConverter.ToInt64(data)));
+
+				case SystemTypes.SmallMoney:
+					return Ok(MoneyValue(BitConverter.ToInt32(data)));
+
+				case SystemTypes.SmallDateTime:
+					return DecodeSmallDateTime(data);
+
+				case SystemTypes.Char:
+				case SystemTypes.NChar:
+					// Padded with spaces to the column's length, which the value includes.
+					return DecodeVariable(column, data.Slice(0, column.MaxLength).ToArray());
+
+				case SystemTypes.Binary:
+					return Ok(data.Slice(0, column.MaxLength).ToArray());
 
 				case SystemTypes.UniqueIdentifier:
 					return Ok(new Guid(data.Slice(0, 16)));
@@ -310,6 +340,7 @@ namespace OrcaMDF.Read
 			switch (column.SystemTypeID)
 			{
 				case SystemTypes.VarChar:
+				case SystemTypes.Char:
 				case SystemTypes.Text:
 					// The code page depends on the collation, which is not read yet. ASCII is the same in
 					// every code page; any other byte cannot be decoded with certainty.
@@ -319,6 +350,7 @@ namespace OrcaMDF.Read
 					return Ok(Encoding.ASCII.GetString(bytes));
 
 				case SystemTypes.NVarChar:
+				case SystemTypes.NChar:
 				case SystemTypes.NText:
 					if (bytes.Length % 2 != 0)
 						return new ColumnValue(null, ValueStatus.Unreadable);
@@ -350,6 +382,24 @@ namespace OrcaMDF.Read
 			long milliseconds = (ticks * 10L + 1) / 3;
 
 			return Ok(new DateTime(1900, 1, 1).AddDays(days).AddMilliseconds(milliseconds));
+		}
+
+		private static decimal MoneyValue(long units)
+		{
+			return new decimal(units) / 10000;
+		}
+
+		// Minutes since midnight, then days since 1900-01-01, both unsigned shorts. Every day up to the last,
+		// 2079-06-06, fits in an unsigned short.
+		private static ColumnValue DecodeSmallDateTime(ReadOnlySpan<byte> data)
+		{
+			ushort minutes = BitConverter.ToUInt16(data);
+			ushort days = BitConverter.ToUInt16(data.Slice(2));
+
+			if (minutes >= 1440)
+				return Unreadable();
+
+			return Ok(new DateTime(1900, 1, 1).AddDays(days).AddMinutes(minutes));
 		}
 
 		// The time, then the date.
