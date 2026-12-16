@@ -1,6 +1,7 @@
 using OrcaMDF.Framework.SCSU;
 using OrcaMDF.RawCore.Records;
 using System;
+using System.Collections.Generic;
 using System.Data.SqlTypes;
 using System.IO;
 using System.Linq;
@@ -20,13 +21,13 @@ namespace OrcaMDF.Read
 
 		/// <param name="forwarded">The record is a forwarded record, whose last variable-length entry is its
 		/// back pointer and holds no column value.</param>
-		public static ColumnValue[] Decode(RawPrimaryRecord record, TableInfo table, LobReader lobs, LobReader rowOverflow, bool forwarded = false)
+		public static ColumnValue[] Decode(RawPrimaryRecord record, IReadOnlyList<ColumnInfo> columns, LobReader lobs, LobReader rowOverflow, bool forwarded = false)
 		{
 			byte[] fixedData = record.FixedLengthData.ToArray();
 			var values = record.VariableLengthOffsetValues;
 			int valueCount = (values?.Count ?? 0) - (forwarded ? 1 : 0);
 
-			return table.Columns.Select(column =>
+			return columns.Select(column =>
 			{
 				if (column.LeafNullBit > 0 && record.HasNullBitmap && record.NullBitmap[column.LeafNullBit - 1])
 					return new ColumnValue(null, ValueStatus.Null);
@@ -56,9 +57,9 @@ namespace OrcaMDF.Read
 
 		// In a ROW- or PAGE-compressed record, the negative offset is the 1-based index into the CD array.
 		// A record on a PAGE-compressed page refers to the page's compression info, if it has any.
-		public static ColumnValue[] Decode(CompressedRecord record, TableInfo table, CompressionInfo info = null)
+		public static ColumnValue[] Decode(CompressedRecord record, IReadOnlyList<ColumnInfo> columns, CompressionInfo info = null)
 		{
-			return table.Columns.Select(column =>
+			return columns.Select(column =>
 			{
 				if (column.LeafOffset >= 0)
 					throw new InvalidDataException("Column " + column.Name + " has no CD array index.");

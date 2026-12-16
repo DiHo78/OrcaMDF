@@ -82,7 +82,9 @@ Based on the tests against the files in ```fixtures/```, which SQL Server wrote.
 | several data files in several filegroups: a table in a secondary filegroup, a table spread over two files | untested | verified | verified | verified | verified |
 | a database opened without one of its secondary files: the reader names the missing file, tables in the other files are read in full, a table with pages in it gives the rows in the files present | untested | verified | verified | verified | verified |
 | a database opened without its primary file, which holds the catalog | unsupported | unsupported | unsupported | unsupported | unsupported |
-| partitions, sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
+| partitioned uncompressed heaps and clustered tables (range function, five partitions, one of them empty, in one filegroup), every partition read through its own IAM chain | untested | verified | verified | verified | verified |
+| partitioned tables with compressed partitions or partitions in several filegroups | untested | untested | untested | untested | untested |
+| sparse columns | unsupported | unsupported | unsupported | unsupported | unsupported |
 
 Database
 --------

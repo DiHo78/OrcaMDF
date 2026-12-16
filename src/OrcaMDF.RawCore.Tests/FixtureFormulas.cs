@@ -253,6 +253,27 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		/// <summary>dbo.PartitionHeapTable and dbo.PartitionClusteredTable, partitioned by id.</summary>
+		public static readonly string[] PartitionTables = { "PartitionHeapTable", "PartitionClusteredTable" };
+
+		public const int PartitionRowCount = 400;
+
+		/// <summary>The partitions of the partitioned tables: the first, id &lt; 0, is empty.</summary>
+		public const int PartitionCount = 5;
+
+		/// <summary>
+		/// Every column of row n of dbo.PartitionHeapTable and dbo.PartitionClusteredTable.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedPartitionTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n * 19,
+				["c_varchar"] = "partition " + n
+			};
+		}
+
 		public const int TypesRowCount = 200;
 
 		/// <summary>

@@ -104,19 +104,26 @@ namespace OrcaMDF.Read
 
 		private IEnumerable<Row> ReadRows()
 		{
-			var lobs = new LobReader(pages, table.LobAllocationUnitID);
-			var rowOverflow = new LobReader(pages, table.RowOverflowAllocationUnitID);
+			foreach (var partition in table.Partitions)
+				foreach (var row in ReadRows(partition))
+					yield return row;
+		}
+
+		private IEnumerable<Row> ReadRows(Partition partition)
+		{
+			var lobs = new LobReader(pages, partition.LobAllocationUnitID);
+			var rowOverflow = new LobReader(pages, partition.RowOverflowAllocationUnitID);
 			var forwarded = new ForwardedRecords();
 
-			foreach (var page in pages.DataPages(table.FirstIam, table.InRowAllocationUnitID, _ => Report.PagesMissing++))
+			foreach (var page in pages.DataPages(partition.FirstIam, partition.InRowAllocationUnitID, _ => Report.PagesMissing++))
 			{
 				Report.PagesRead++;
 
-				var records = table.Compression switch
+				var records = partition.Compression switch
 				{
-					Compression.Row => DecodeCompressed(page, null),
-					Compression.Page => DecodePageCompressed(page),
-					_ => Decode(page, lobs, rowOverflow, forwarded)
+					Compression.Row => DecodeCompressed(page, partition, null),
+					Compression.Page => DecodePageCompressed(page, partition),
+					_ => Decode(page, partition, lobs, rowOverflow, forwarded)
 				};
 
 				// A record that cannot be read is null.
@@ -153,7 +160,7 @@ namespace OrcaMDF.Read
 			public int Unreached => found.Count(x => !reached.Contains(x));
 		}
 
-		private IEnumerable<ColumnValue[]> Decode(DataPage page, LobReader lobs, LobReader rowOverflow, ForwardedRecords forwarded)
+		private IEnumerable<ColumnValue[]> Decode(DataPage page, Partition partition, LobReader lobs, LobReader rowOverflow, ForwardedRecords forwarded)
 		{
 			var pointer = new PagePointer(page.Header.FileID, page.PageID);
 			int slot = 0;
@@ -165,11 +172,11 @@ namespace OrcaMDF.Read
 				switch (RecordTypeAt(page.Bytes, offset))
 				{
 					case RecordType.Primary:
-						yield return TryDecode(() => RecordDecoder.Decode(PrimaryRecordAt(page.Bytes, offset), table, lobs, rowOverflow));
+						yield return TryDecode(() => RecordDecoder.Decode(PrimaryRecordAt(page.Bytes, offset), partition.Columns, lobs, rowOverflow));
 						break;
 
 					case RecordType.ForwardingStub:
-						yield return TryDecode(() => DecodeForwarded(pointer, slot, page.Bytes, offset, forwarded, lobs, rowOverflow));
+						yield return TryDecode(() => DecodeForwarded(partition, pointer, slot, page.Bytes, offset, forwarded, lobs, rowOverflow));
 						break;
 
 					case RecordType.Forwarded:
@@ -187,14 +194,14 @@ namespace OrcaMDF.Read
 		// columns are left out of the record and the back pointer takes their place. A stub that leads
 		// elsewhere, e.g. to another stub, to another table or to the forwarded record of another stub, fails
 		// its row, so that no row is read twice.
-		private ColumnValue[] DecodeForwarded(PagePointer stubPage, int stubSlot, byte[] stubBytes, short stubOffset,
+		private ColumnValue[] DecodeForwarded(Partition partition, PagePointer stubPage, int stubSlot, byte[] stubBytes, short stubOffset,
 			ForwardedRecords forwarded, LobReader lobs, LobReader rowOverflow)
 		{
 			var target = PagePointer.FromBytes(stubBytes, stubOffset + 1);
 			short targetSlot = BitConverter.ToInt16(stubBytes, stubOffset + 7);
 
 			var page = pages.Get(target);
-			if (page.Header.Type != PageType.Data || Pages.AllocationUnitID(page.Header) != table.InRowAllocationUnitID
+			if (page.Header.Type != PageType.Data || Pages.AllocationUnitID(page.Header) != partition.InRowAllocationUnitID
 				|| targetSlot < 0 || targetSlot >= page.Header.SlotCnt)
 				return null;
 
@@ -211,7 +218,7 @@ namespace OrcaMDF.Read
 				|| !forwarded.Reach(target, targetSlot))
 				return null;
 
-			return RecordDecoder.Decode(record, table, lobs, rowOverflow, forwarded: true);
+			return RecordDecoder.Decode(record, partition.Columns, lobs, rowOverflow, forwarded: true);
 		}
 
 		// Status byte A, bits 1-3.
@@ -226,7 +233,7 @@ namespace OrcaMDF.Read
 		}
 
 		// Compression info that cannot be read fails every record of its page.
-		private IEnumerable<ColumnValue[]> DecodePageCompressed(DataPage page)
+		private IEnumerable<ColumnValue[]> DecodePageCompressed(DataPage page, Partition partition)
 		{
 			CompressionInfo info;
 
@@ -239,15 +246,15 @@ namespace OrcaMDF.Read
 				return page.SlotArray.Select(x => (ColumnValue[])null);
 			}
 
-			return DecodeCompressed(page, info);
+			return DecodeCompressed(page, partition, info);
 		}
 
 		// Only primary records are verified in the CD format; any other record, e.g. a ghost or forwarded
 		// record, counts as failed.
-		private IEnumerable<ColumnValue[]> DecodeCompressed(DataPage page, CompressionInfo info)
+		private IEnumerable<ColumnValue[]> DecodeCompressed(DataPage page, Partition partition, CompressionInfo info)
 		{
 			foreach (short offset in page.SlotArray)
-				yield return TryDecode(() => RecordDecoder.Decode(CompressedRecord.Parse(page.Bytes, offset), table, info));
+				yield return TryDecode(() => RecordDecoder.Decode(CompressedRecord.Parse(page.Bytes, offset), partition.Columns, info));
 		}
 
 		private static ColumnValue[] TryDecode(Func<ColumnValue[]> decode)
