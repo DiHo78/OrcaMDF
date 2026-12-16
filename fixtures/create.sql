@@ -462,6 +462,69 @@ DBCC TRACEON (661, -1) WITH NO_INFOMSGS;
 DELETE FROM dbo.GhostTable WHERE id % 4 = 0;
 GO
 
+-- dbo.TypesTable: the remaining fixed and short types, with the minimum in row 1, the maximum in row 2 and
+-- NULL in every column but id when n mod 10 = 0.
+CREATE TABLE dbo.TypesTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_char char(10) NULL,
+	c_nchar nchar(10) NULL,
+	c_binary binary(8) NULL,
+	c_varbinary varbinary(20) NULL,
+	c_tinyint tinyint NULL,
+	c_smallint smallint NULL,
+	c_money money NULL,
+	c_smallmoney smallmoney NULL,
+	c_float float NULL,
+	c_real real NULL,
+	c_numeric_5_2 numeric(5, 2) NULL,
+	c_numeric_15_5 numeric(15, 5) NULL,
+	c_numeric_28_10 numeric(28, 10) NULL,
+	c_numeric_38_0 numeric(38, 0) NULL,
+	c_smalldatetime smalldatetime NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (200) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.TypesTable
+SELECT
+	n,
+	CASE n WHEN 1 THEN '' WHEN 2 THEN REPLICATE('~', 10) ELSE 'c' + CAST(n AS varchar(10)) END,
+	CASE n WHEN 1 THEN N'' WHEN 2 THEN REPLICATE(N'€', 10) ELSE N'ä' + CAST(n AS nvarchar(10)) END,
+	CASE n WHEN 1 THEN 0x0000000000000000 WHEN 2 THEN 0xFFFFFFFFFFFFFFFF ELSE CAST(CAST(n AS bigint) * CAST(2654435761 AS bigint) AS binary(8)) END,
+	CASE n WHEN 1 THEN 0x WHEN 2 THEN CAST(REPLICATE(CAST(0xFF AS varchar(max)), 20) AS varbinary(20))
+		ELSE CAST(n * 1000003 AS varbinary(4)) END,
+	CASE n WHEN 1 THEN 0 WHEN 2 THEN 255 ELSE n END,
+	CASE n WHEN 1 THEN -32768 WHEN 2 THEN 32767 ELSE n * 157 - 16000 END,
+	CASE n WHEN 1 THEN CAST(-922337203685477.5808 AS money) WHEN 2 THEN CAST(922337203685477.5807 AS money)
+		ELSE n * CAST(12345.6789 AS money) - 1000000 END,
+	CASE n WHEN 1 THEN CAST(-214748.3648 AS smallmoney) WHEN 2 THEN CAST(214748.3647 AS smallmoney)
+		ELSE CAST(n * 123.4567 - 10000 AS smallmoney) END,
+	CASE n WHEN 1 THEN -1.7976931348623157E+308 WHEN 2 THEN 1.7976931348623157E+308
+		ELSE (1 - 2 * (n % 2)) * CAST(n AS float) / 7 * POWER(CAST(2 AS float), n % 40 - 20) END,
+	CASE n WHEN 1 THEN CAST(-3.4028234663852886E+38 AS real) WHEN 2 THEN CAST(3.4028234663852886E+38 AS real)
+		ELSE CAST((1 - 2 * (n % 2)) * CAST(n AS float) / 7 AS real) END,
+	-- Each branch is cast to the column's type, as CASE would otherwise round to a common type.
+	CAST(CASE n WHEN 1 THEN -999.99 WHEN 2 THEN 999.99 ELSE CAST((n * 37 - 99999) / 100.0 AS numeric(5, 2)) END AS numeric(5, 2)),
+	CASE n WHEN 1 THEN CAST(-9999999999.99999 AS numeric(15, 5)) WHEN 2 THEN CAST(9999999999.99999 AS numeric(15, 5))
+		ELSE CAST(CAST(n AS numeric(3, 0)) * CAST(123456.78901 AS numeric(15, 5)) - 5000000 AS numeric(15, 5)) END,
+	CASE n WHEN 1 THEN CAST('-999999999999999999.9999999999' AS numeric(28, 10)) WHEN 2 THEN CAST('999999999999999999.9999999999' AS numeric(28, 10))
+		ELSE CAST(CAST(n AS numeric(3, 0)) * CAST('1234567890123.4567890123' AS numeric(28, 10)) AS numeric(28, 10)) END,
+	CASE n WHEN 1 THEN CAST('-' + REPLICATE('9', 38) AS numeric(38, 0)) WHEN 2 THEN CAST(REPLICATE('9', 38) AS numeric(38, 0))
+		ELSE CAST(CAST(n AS numeric(3, 0)) * CAST('1000000000000000000000000000000' AS numeric(38, 0)) + n AS numeric(38, 0)) END,
+	CASE n WHEN 1 THEN CAST('1900-01-01T00:00:00' AS smalldatetime) WHEN 2 THEN CAST('2079-06-06T23:59:00' AS smalldatetime)
+		ELSE DATEADD(minute, n * 997 % 1440, DATEADD(day, n * 211, CAST('1900-01-01T00:00:00' AS smalldatetime))) END
+FROM numbers;
+
+UPDATE dbo.TypesTable
+SET c_char = NULL, c_nchar = NULL, c_binary = NULL, c_varbinary = NULL, c_tinyint = NULL, c_smallint = NULL,
+	c_money = NULL, c_smallmoney = NULL, c_float = NULL, c_real = NULL, c_numeric_5_2 = NULL, c_numeric_15_5 = NULL,
+	c_numeric_28_10 = NULL, c_numeric_38_0 = NULL, c_smalldatetime = NULL
+WHERE id % 10 = 0;
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

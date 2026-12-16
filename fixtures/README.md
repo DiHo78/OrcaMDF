@@ -160,6 +160,33 @@ A clustered table (primary key `id`) with 1000 rows, n = 1 to 1000: `id int`, `c
 on, which turns off the ghost cleanup task, so they stay on their pages as 250 ghost records until the database
 goes offline. The other 750 rows are live.
 
+## dbo.TypesTable
+
+A clustered table (primary key `id`) with 200 rows, n = 1 to 200. Every column but `id` is NULL-able and NULL when
+n mod 10 = 0. Row 1 holds the minimum of each type, row 2 the maximum; `sign` is 1 for even n and −1 for odd n.
+
+| Column | Type | n = 1 | n = 2 | other n |
+| --- | --- | --- | --- | --- |
+| `id` | `int` | 1 | 2 | n |
+| `c_char` | `char(10)` | empty | 10 × `~` | `c` + n |
+| `c_nchar` | `nchar(10)` | empty | 10 × `€` | `ä` + n |
+| `c_binary` | `binary(8)` | 8 × 0x00 | 8 × 0xFF | n × 2654435761 as a big-endian 64-bit integer |
+| `c_varbinary` | `varbinary(20)` | empty | 20 × 0xFF | n × 1000003 as a big-endian 32-bit integer |
+| `c_tinyint` | `tinyint` | 0 | 255 | n |
+| `c_smallint` | `smallint` | −32768 | 32767 | n × 157 − 16000 |
+| `c_money` | `money` | −922337203685477.5808 | 922337203685477.5807 | n × 12345.6789 − 1000000 |
+| `c_smallmoney` | `smallmoney` | −214748.3648 | 214748.3647 | n × 123.4567 − 10000 |
+| `c_float` | `float` | −1.7976931348623157E+308 | 1.7976931348623157E+308 | sign × n / 7 × 2^(n mod 40 − 20) |
+| `c_real` | `real` | −3.4028235E+38 | 3.4028235E+38 | sign × n / 7 as `float`, rounded to `real` |
+| `c_numeric_5_2` | `numeric(5,2)` | −999.99 | 999.99 | (n × 37 − 99999) / 100 |
+| `c_numeric_15_5` | `numeric(15,5)` | −9999999999.99999 | 9999999999.99999 | n × 123456.78901 − 5000000 |
+| `c_numeric_28_10` | `numeric(28,10)` | −999999999999999999.9999999999 | 999999999999999999.9999999999 | n × 1234567890123.4567890123 |
+| `c_numeric_38_0` | `numeric(38,0)` | −(10^38 − 1) | 10^38 − 1 | n × 10^30 + n |
+| `c_smalldatetime` | `smalldatetime` | 1900-01-01 00:00 | 2079-06-06 23:59 | 1900-01-01 + n × 211 days + (n × 997 mod 1440) minutes |
+
+`char(10)` and `nchar(10)` values are padded with spaces to 10 characters, and the expected values include the
+padding. The `float` and `real` values are computed in IEEE 754 arithmetic, so a test can compare them bit for bit.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,
