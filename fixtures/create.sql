@@ -355,3 +355,59 @@ GO
 ALTER TABLE dbo.PageClusteredTable REBUILD;
 ALTER TABLE dbo.PageHeapTable REBUILD;
 GO
+
+-- dbo.OverflowTable: varchar(n) and varbinary(n) values in rows that fit in 8060 bytes (even n) and in rows
+-- that exceed them (odd n), where SQL Server pushes values to row-overflow pages.
+CREATE TABLE dbo.OverflowTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_varchar_1 varchar(8000) NOT NULL,
+	c_varchar_2 varchar(8000) NOT NULL,
+	c_varbinary_1 varbinary(8000) NOT NULL,
+	c_varbinary_2 varbinary(8000) NOT NULL
+);
+GO
+
+DECLARE @chars varchar(max) = REPLICATE(CAST('ABCDEFGHIJKLMNOPQRSTUVWXYZ' AS varchar(max)), 400);
+DECLARE @bytes varbinary(max) = 0x;
+DECLARE @i int = 0;
+WHILE @i < 256
+BEGIN
+	SET @bytes = @bytes + CAST(@i AS binary(1));
+	SET @i = @i + 1;
+END;
+SET @bytes = CAST(REPLICATE(CAST(@bytes AS varchar(max)), 40) AS varbinary(max));
+
+-- len(k): the length of column k (1 to 4, in column order) of row n.
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+),
+lengths AS (
+	SELECT n, len1, len2, len3, len4
+	FROM numbers
+	CROSS APPLY (
+		SELECT
+			MAX(CASE WHEN k = 1 THEN len ELSE 0 END),
+			MAX(CASE WHEN k = 2 THEN len ELSE 0 END),
+			MAX(CASE WHEN k = 3 THEN len ELSE 0 END),
+			MAX(CASE WHEN k = 4 THEN len ELSE 0 END)
+		FROM (VALUES (1), (2), (3), (4)) AS c(k)
+		CROSS APPLY (
+			SELECT CASE
+				WHEN n = 1 THEN 8000
+				WHEN n = 2 THEN 0
+				WHEN n % 2 = 0 THEN (n * 7 + k * 131) % 1900
+				ELSE 3000 + n * 389 * k % 5001
+			END
+		) AS l(len)
+	) AS c(len1, len2, len3, len4)
+)
+INSERT INTO dbo.OverflowTable
+SELECT
+	n,
+	SUBSTRING(@chars, (n + 1) % 26 + 1, len1),
+	SUBSTRING(@chars, (n + 2) % 26 + 1, len2),
+	SUBSTRING(@bytes, n * 3 % 256 + 1, len3),
+	SUBSTRING(@bytes, n * 4 % 256 + 1, len4)
+FROM lengths;
+GO

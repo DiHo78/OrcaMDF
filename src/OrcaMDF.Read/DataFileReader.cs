@@ -94,6 +94,7 @@ namespace OrcaMDF.Read
 		private IEnumerable<Row> ReadRows()
 		{
 			var lobs = new LobReader(pages, table.LobAllocationUnitID);
+			var rowOverflow = new LobReader(pages, table.RowOverflowAllocationUnitID);
 
 			foreach (var page in pages.DataPages(table.FirstIam, table.InRowAllocationUnitID))
 			{
@@ -103,7 +104,7 @@ namespace OrcaMDF.Read
 				{
 					Compression.Row => DecodeCompressed(page, null),
 					Compression.Page => DecodePageCompressed(page),
-					_ => Decode(page, lobs)
+					_ => Decode(page, lobs, rowOverflow)
 				};
 
 				// A record that cannot be read is null.
@@ -124,7 +125,7 @@ namespace OrcaMDF.Read
 			}
 		}
 
-		private IEnumerable<ColumnValue[]> Decode(DataPage page, LobReader lobs)
+		private IEnumerable<ColumnValue[]> Decode(DataPage page, LobReader lobs, LobReader rowOverflow)
 		{
 			foreach (var record in page.Records)
 			{
@@ -136,7 +137,7 @@ namespace OrcaMDF.Read
 				if (record is not RawPrimaryRecord primary)
 					continue;
 
-				yield return TryDecode(() => RecordDecoder.Decode(primary, table, lobs));
+				yield return TryDecode(() => RecordDecoder.Decode(primary, table, lobs, rowOverflow));
 			}
 		}
 

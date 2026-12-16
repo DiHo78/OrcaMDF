@@ -159,6 +159,37 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		public const int OverflowRowCount = 100;
+
+		/// <summary>
+		/// The length in bytes of column k (1 to 4, in column order) of row n of dbo.OverflowTable.
+		/// </summary>
+		private static int OverflowLength(int n, int k)
+		{
+			if (n == 1)
+				return 8000;
+
+			if (n == 2)
+				return 0;
+
+			return n % 2 == 0 ? (n * 7 + k * 131) % 1900 : 3000 + n * 389 * k % 5001;
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.OverflowTable.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedOverflowTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_varchar_1"] = LobChars(n + 1, OverflowLength(n, 1)),
+				["c_varchar_2"] = LobChars(n + 2, OverflowLength(n, 2)),
+				["c_varbinary_1"] = LobBytes(n * 3, OverflowLength(n, 3)),
+				["c_varbinary_2"] = LobBytes(n * 4, OverflowLength(n, 4))
+			};
+		}
+
 		// "ABC...Z" repeated, from letter n mod 26.
 		private static string LobChars(int n, int length)
 		{

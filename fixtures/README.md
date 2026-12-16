@@ -108,6 +108,27 @@ Every value of row n has the same length L in bytes, but `c_nvarcharmax` of row 
 The `id`, `c_text`, `c_ntext` and `c_image` columns of dbo.LobTable, with `text in row` off: every non-NULL
 value is stored off-row behind a 16-byte text pointer.
 
+## dbo.OverflowTable
+
+A clustered table (primary key `id`) with 100 rows, n = 1 to 100: `c_varchar_1 varchar(8000)`,
+`c_varchar_2 varchar(8000)`, `c_varbinary_1 varbinary(8000)` and `c_varbinary_2 varbinary(8000)`, all NOT NULL.
+Rows with an even n fit in 8060 bytes; rows with an odd n exceed them, so SQL Server pushes some of their
+values to row-overflow pages. Column k = 1 to 4, in that order, of row n has the length L in bytes:
+
+| n | L |
+| --- | --- |
+| 1 | 8000 |
+| 2 | 0 (empty) |
+| other even n | (n × 7 + k × 131) mod 1900 |
+| other odd n | 3000 + (n × 389 × k) mod 5001 |
+
+- `c_varchar_1`, `c_varchar_2`: L characters of `ABCDEFGHIJKLMNOPQRSTUVWXYZ` repeated, from letter (n + k) mod 26
+  (0 = `A`).
+- `c_varbinary_1`, `c_varbinary_2`: L bytes of 0x00 to 0xFF repeated, from byte (n × k) mod 256.
+
+In each fixture, 35, 34, 36 and 31 values of the four columns, in that order, are row-overflow values; the
+others are in the row. The test `OverflowTable_HasInRowAndRowOverflowValuesInEveryColumn` counts them.
+
 ## dbo.RowHeapTable and dbo.RowClusteredTable
 
 A heap and a clustered table (primary key `id`) with `DATA_COMPRESSION = ROW`. Both hold the columns and the

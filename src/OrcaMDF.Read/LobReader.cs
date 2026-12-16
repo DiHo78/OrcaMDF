@@ -7,9 +7,10 @@ using System.IO;
 namespace OrcaMDF.Read
 {
 	/// <summary>
-	/// Reads the off-row values of text, ntext, image and the (max) types from the LOB pages of one table.
-	/// The pointers come from untrusted pages: a pointer that leads out of the file, out of the table's
-	/// LOB pages, to a record that is no LOB structure or back to a record already read gives no value.
+	/// Reads off-row values from the pages of one allocation unit of a table: text, ntext, image and the
+	/// (max) types from its LOB_DATA pages, row-overflow values from its ROW_OVERFLOW_DATA pages.
+	/// The pointers come from untrusted pages: a pointer that leads out of the file, out of the allocation
+	/// unit, to a record that is no LOB structure or back to a record already read gives no value.
 	/// </summary>
 	internal class LobReader
 	{
@@ -27,6 +28,7 @@ namespace OrcaMDF.Read
 
 		private readonly record struct Link(long End, PagePointer Page, short Slot);
 
+		/// <param name="allocationUnitID">The allocation unit to read from; 0 if the table has none, which reads no value.</param>
 		public LobReader(Pages pages, long allocationUnitID)
 		{
 			this.pages = pages;
@@ -159,10 +161,10 @@ namespace OrcaMDF.Read
 		}
 
 		// Returns the LOB structure in the given slot: the record after its 4-byte header, or null if the
-		// slot was read before or holds no LOB record of this table.
+		// slot was read before or holds no LOB record of this allocation unit.
 		private byte[] ReadStructure(PagePointer pointer, short slot, HashSet<(PagePointer, short)> visited)
 		{
-			if (!visited.Add((pointer, slot)))
+			if (allocationUnitID == 0 || !visited.Add((pointer, slot)))
 				return null;
 
 			byte[] bytes;
