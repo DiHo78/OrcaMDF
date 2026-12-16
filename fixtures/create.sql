@@ -297,3 +297,61 @@ FROM dbo.ClusteredTable;
 INSERT INTO dbo.RowHeapTable
 SELECT * FROM dbo.RowClusteredTable ORDER BY id;
 GO
+
+-- dbo.PageHeapTable and dbo.PageClusteredTable: the rows of dbo.ClusteredTable with PAGE compression, plus
+-- columns with a common prefix and repeating values for n <= 500, and incompressible text for n > 500, so that
+-- some pages carry an anchor record and a dictionary and some do not.
+CREATE TABLE dbo.PageClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_bigint bigint NOT NULL,
+	c_bit bit NOT NULL,
+	c_decimal decimal(18, 4) NOT NULL,
+	c_datetime datetime NOT NULL,
+	c_guid uniqueidentifier NOT NULL,
+	c_nullable int NULL,
+	c_datetime2 datetime2(7) NOT NULL,
+	c_varchar varchar(60) NOT NULL,
+	c_nvarchar nvarchar(60) NOT NULL,
+	c_prefix varchar(80) NULL,
+	c_repeat varchar(40) NULL,
+	c_repeat_int int NULL,
+	c_noise varchar(256) NULL
+) WITH (DATA_COMPRESSION = PAGE);
+
+CREATE TABLE dbo.PageHeapTable (
+	id int NOT NULL,
+	c_int int NOT NULL,
+	c_bigint bigint NOT NULL,
+	c_bit bit NOT NULL,
+	c_decimal decimal(18, 4) NOT NULL,
+	c_datetime datetime NOT NULL,
+	c_guid uniqueidentifier NOT NULL,
+	c_nullable int NULL,
+	c_datetime2 datetime2(7) NOT NULL,
+	c_varchar varchar(60) NOT NULL,
+	c_nvarchar nvarchar(60) NOT NULL,
+	c_prefix varchar(80) NULL,
+	c_repeat varchar(40) NULL,
+	c_repeat_int int NULL,
+	c_noise varchar(256) NULL
+) WITH (DATA_COMPRESSION = PAGE);
+GO
+
+INSERT INTO dbo.PageClusteredTable
+SELECT *,
+	CASE WHEN id <= 500 THEN 'orcamdf-common-prefix-' + REPLICATE('p', 30) + '-' + CAST(id AS varchar(10)) END,
+	CASE WHEN id <= 500 THEN 'repeat-' + CHAR(65 + id % 4) + REPLICATE('r', 20) END,
+	CASE WHEN id <= 500 THEN id % 3 * 1000000 END,
+	CASE WHEN id > 500 THEN CONVERT(varchar(128), HASHBYTES('SHA2_512', CAST(id AS varchar(10))), 2)
+		+ CONVERT(varchar(128), HASHBYTES('SHA2_512', CAST(-id AS varchar(10))), 2) END
+FROM dbo.ClusteredTable;
+
+INSERT INTO dbo.PageHeapTable
+SELECT * FROM dbo.PageClusteredTable ORDER BY id;
+GO
+
+-- SQL Server writes the anchor record and the dictionary of a page when it rebuilds it.
+ALTER TABLE dbo.PageClusteredTable REBUILD;
+ALTER TABLE dbo.PageHeapTable REBUILD;
+GO

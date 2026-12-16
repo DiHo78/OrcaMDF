@@ -19,6 +19,9 @@ namespace OrcaMDF.Tests
 
 		public const int RowTableBitColumns = 24;
 
+		/// <summary>The PAGE-compressed tables, with the columns of Tables and c_prefix, c_repeat, c_repeat_int and c_noise.</summary>
+		public static readonly string[] PageTables = { "PageHeapTable", "PageClusteredTable" };
+
 		/// <summary>
 		/// The expected value of every column of row n but c_datetime2; null for NULL.
 		/// </summary>
@@ -60,6 +63,27 @@ namespace OrcaMDF.Tests
 				expected["c_bit_" + k] = (n + k) % 7 == 0 ? null : ((n >> (k - 1) % 10) & 1) == 1;
 
 			return expected;
+		}
+
+		/// <summary>
+		/// Every column of row n of dbo.PageHeapTable and dbo.PageClusteredTable; null for NULL.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedPageTable(int n)
+		{
+			var expected = Expected(n);
+			expected["c_datetime2"] = ExpectedDateTime2(n);
+			expected["c_prefix"] = n <= 500 ? "orcamdf-common-prefix-" + new string('p', 30) + "-" + n : null;
+			expected["c_repeat"] = n <= 500 ? "repeat-" + (char)('A' + n % 4) + new string('r', 20) : null;
+			expected["c_repeat_int"] = n <= 500 ? n % 3 * 1000000 : null;
+			expected["c_noise"] = n > 500 ? Sha512Hex(n.ToString()) + Sha512Hex((-n).ToString()) : null;
+
+			return expected;
+		}
+
+		// The SHA-512 hash of the ASCII text, as 128 upper-case hex digits.
+		private static string Sha512Hex(string text)
+		{
+			return Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(System.Text.Encoding.ASCII.GetBytes(text)));
 		}
 
 		/// <summary>

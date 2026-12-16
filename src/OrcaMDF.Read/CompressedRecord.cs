@@ -4,9 +4,9 @@ using System.IO;
 namespace OrcaMDF.Read
 {
 	/// <summary>
-	/// A data record in the CD format of ROW compression. Each column has a 4-bit description in the CD
-	/// array: NULL, empty, 1 to 8 bytes in the short data region, long data, or a true bit. Columns form
-	/// clusters of 30.
+	/// A data record in the CD format of ROW and PAGE compression. Each column has a 4-bit description in the
+	/// CD array: NULL, empty, 1 to 8 bytes in the short data region, long data, a true bit, or a 1-byte symbol
+	/// of the page dictionary in the short data region. Columns form clusters of 30.
 	/// </summary>
 	internal class CompressedRecord
 	{
@@ -14,6 +14,7 @@ namespace OrcaMDF.Read
 		public const byte Empty = 0x1;
 		public const byte Long = 0xA;
 		public const byte TrueBit = 0xB;
+		public const byte PageSymbol = 0xC;
 
 		private const int ClusterSize = 30;
 
@@ -38,7 +39,7 @@ namespace OrcaMDF.Read
 		/// <summary>The 4-bit description of the column at the given index of the CD array.</summary>
 		public byte Description(int index) => descriptions[index];
 
-		/// <summary>The stored bytes of a column described as empty, short or long.</summary>
+		/// <summary>The stored bytes of a column described as empty, short, long or a page symbol.</summary>
 		public byte[] Value(int index) => values[index];
 
 		/// <summary>True when the long data entry of the column is a complex column, e.g. a LOB pointer.</summary>
@@ -155,9 +156,13 @@ namespace OrcaMDF.Read
 			return new CompressedRecord(descriptions, values, complex);
 		}
 
-		// Bytes in the short data region: none for empty, 1 to 8 for the short descriptions, -1 for the rest.
+		// Bytes in the short data region: none for empty, 1 to 8 for the short descriptions, 1 for a page
+		// symbol, -1 for the rest.
 		private static int ShortLength(byte description)
 		{
+			if (description == PageSymbol)
+				return 1;
+
 			return description >= Empty && description <= 0x9 ? description - 1 : -1;
 		}
 	}

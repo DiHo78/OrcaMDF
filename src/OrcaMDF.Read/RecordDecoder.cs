@@ -51,8 +51,9 @@ namespace OrcaMDF.Read
 			}).ToArray();
 		}
 
-		// In a ROW-compressed record, the negative offset is the 1-based index into the CD array.
-		public static ColumnValue[] Decode(CompressedRecord record, TableInfo table)
+		// In a ROW- or PAGE-compressed record, the negative offset is the 1-based index into the CD array.
+		// A record on a PAGE-compressed page refers to the page's compression info, if it has any.
+		public static ColumnValue[] Decode(CompressedRecord record, TableInfo table, CompressionInfo info = null)
 		{
 			return table.Columns.Select(column =>
 			{
@@ -65,7 +66,9 @@ namespace OrcaMDF.Read
 				if (index >= record.ColumnCount)
 					return Unreadable();
 
-				switch (record.Description(index))
+				byte description = record.Description(index);
+
+				switch (description)
 				{
 					case CompressedRecord.Null:
 						return new ColumnValue(null, ValueStatus.Null);
@@ -73,20 +76,43 @@ namespace OrcaMDF.Read
 					case CompressedRecord.TrueBit:
 						return column.SystemTypeID == SystemTypes.Bit ? Ok(true) : Unreadable();
 
-					case > CompressedRecord.TrueBit:
-						// 0xC is a page dictionary symbol, of PAGE compression; 0xD to 0xF are not used.
+					case > CompressedRecord.PageSymbol:
+						// 0xD to 0xF are not used.
 						return Unreadable();
 				}
 
 				if (record.IsComplex(index))
-					// e.g. a row-overflow or LOB pointer, which is not verified in ROW-compressed records.
+					// e.g. a row-overflow or LOB pointer, which is not verified in compressed records.
 					return new ColumnValue(null, ValueStatus.UnsupportedType);
 
-				return DecodeCompressed(column, record.Value(index));
+				byte[] stored = record.Value(index);
+
+				if (description == CompressedRecord.PageSymbol)
+				{
+					stored = info?.Entry(stored[0]);
+					if (stored == null)
+						return Unreadable();
+				}
+
+				byte[] anchor = info?.Anchor(index);
+
+				if (anchor != null)
+				{
+					// With an anchor value, empty is the anchor value; any other value starts with the number of
+					// bytes it shares with the anchor value, then the rest. A count of 0x80 and more is not verified.
+					if (description == CompressedRecord.Empty)
+						stored = anchor;
+					else if (stored.Length == 0 || stored[0] >= 0x80 || stored[0] > anchor.Length)
+						return Unreadable();
+					else
+						stored = anchor.Take(stored[0]).Concat(stored.Skip(1)).ToArray();
+				}
+
+				return DecodeCompressed(column, stored);
 			}).ToArray();
 		}
 
-		// ROW compression stores integers, and datetime as one 8-byte integer, in as few bytes as needed;
+		// ROW and PAGE compression store integers, and datetime as one 8-byte integer, in as few bytes as needed;
 		// decimal as vardecimal; nvarchar with Unicode compression; the other types verified here as they
 		// are uncompressed. Other types are not verified in ROW-compressed records yet.
 		private static ColumnValue DecodeCompressed(ColumnInfo column, byte[] bytes)
