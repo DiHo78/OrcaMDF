@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PROTOTYPE (branch prototype/wpf-viewer): throwaway, never merges. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OrcaMDF.Framework/OrcaMDF.Framework.csproj" />
+    <ProjectReference Include="../OrcaMDF.RawCore/OrcaMDF.RawCore.csproj" />
+    <ProjectReference Include="../OrcaMDF.Read/OrcaMDF.Read.csproj" />
+  </ItemGroup>
+</Project>

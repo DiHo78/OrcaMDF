@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PROTOTYPE (branch prototype/wpf-viewer): throwaway, never merges. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OrcaMDF.ViewerPrototype.Model/OrcaMDF.ViewerPrototype.Model.csproj" />
+  </ItemGroup>
+</Project>
