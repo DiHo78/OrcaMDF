@@ -320,6 +320,31 @@ row with `valclass` = 1, `id` = the rowset id, `subid` = the column's `hbcolid` 
 `c_dropped` keeps its place in the records. The test `AddTables_OldRecordsLackTheColumnAddedWithADefault` counts
 the 100 records without `c_default`.
 
+## dbo.PageTypesClusteredTable and dbo.PageTypesHeapTable
+
+A clustered table (primary key `id`) and a heap with `DATA_COMPRESSION = PAGE` and the same 600 rows, n = 1 to
+600, rebuilt after the insert. Their columns are of types the engine does not decode compressed; the tests
+check that each such value comes back `UnsupportedType`, or `Null`, and that `id` reads. Column k is NULL when
+(n + k) mod 9 = 0:
+
+| k | Column | Type | Value |
+| --- | --- | --- | --- |
+| | `id` | `int` | n |
+| 1 | `c_char` | `char(10) NULL` | `c` + n |
+| 2 | `c_nchar` | `nchar(5) NULL` | `n` + (n mod 1000) |
+| 3 | `c_binary` | `binary(4) NULL` | n × 1000003 as a big-endian 32-bit integer |
+| 4 | `c_tinyint` | `tinyint NULL` | n mod 256 |
+| 5 | `c_smallint` | `smallint NULL` | n × 3 |
+| 6 | `c_money` | `money NULL` | n × 1.5 |
+| 7 | `c_smallmoney` | `smallmoney NULL` | n × 0.25 |
+| 8 | `c_float` | `float NULL` | n / 7 |
+| 9 | `c_real` | `real NULL` | n / 3 as `float`, rounded to `real` |
+| 10 | `c_smalldatetime` | `smalldatetime NULL` | 2000-01-01 + n minutes |
+
+Each table has 4 data pages. One of them has compression info with an anchor record and no dictionary, flags
+0x02, whose header holds no dictionary offset; the test `PageTypesTables_HaveAPageWithAnAnchorAndNoDictionary`
+checks that such a page exists.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,

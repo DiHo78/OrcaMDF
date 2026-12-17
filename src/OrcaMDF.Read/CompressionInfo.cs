@@ -13,11 +13,11 @@ namespace OrcaMDF.Read
 		private const int PageHeaderLength = 96;
 		private const byte HasCompressionInfo = 0x80;
 
-		// The first byte has 0x02 for an anchor record and 0x04 for a dictionary. Then the page mod count,
-		// the dictionary's offset and the size of the compression info, 2 bytes each. The anchor record follows.
+		// The first byte has 0x02 for an anchor record and 0x04 for a dictionary. Then the page mod count, the
+		// dictionary's offset if there is a dictionary, and the size of the compression info, 2 bytes each. The
+		// anchor record follows.
 		private const byte HasAnchor = 0x02;
 		private const byte HasDictionary = 0x04;
-		private const int HeaderLength = 7;
 
 		private readonly CompressedRecord anchor;
 		private readonly byte[][] dictionary;
@@ -36,23 +36,26 @@ namespace OrcaMDF.Read
 			if ((page[2] & HasCompressionInfo) == 0)
 				return null;
 
-			var header = page.AsSpan(PageHeaderLength, HeaderLength);
-			byte flags = header[0];
+			byte flags = page[PageHeaderLength];
 
 			if ((flags & ~(HasAnchor | HasDictionary)) != 0)
 				throw new NotSupportedException("Compression info flags 0x" + flags.ToString("X2") + " are not supported.");
 
-			int dictionaryOffset = BitConverter.ToUInt16(header.Slice(3));
-			int size = BitConverter.ToUInt16(header.Slice(5));
+			bool hasDictionary = (flags & HasDictionary) != 0;
+			int headerLength = hasDictionary ? 7 : 5;
+			var header = page.AsSpan(PageHeaderLength, headerLength);
 
-			if (size < HeaderLength || PageHeaderLength + size > page.Length)
+			int dictionaryOffset = hasDictionary ? BitConverter.ToUInt16(header.Slice(3)) : 0;
+			int size = BitConverter.ToUInt16(header.Slice(headerLength - 2));
+
+			if (size < headerLength || PageHeaderLength + size > page.Length)
 				throw new InvalidDataException("The compression info size " + size + " does not fit the page.");
 
 			// Copied, so that a damaged anchor or dictionary cannot reach the records after it.
 			byte[] info = page.AsSpan(PageHeaderLength, size).ToArray();
 
-			var anchor = (flags & HasAnchor) != 0 ? CompressedRecord.Parse(info, HeaderLength) : null;
-			var dictionary = (flags & HasDictionary) != 0 ? ParseDictionary(info.AsSpan(dictionaryOffset)) : Array.Empty<byte[]>();
+			var anchor = (flags & HasAnchor) != 0 ? CompressedRecord.Parse(info, headerLength) : null;
+			var dictionary = hasDictionary ? ParseDictionary(info.AsSpan(dictionaryOffset)) : Array.Empty<byte[]>();
 
 			return new CompressionInfo(anchor, dictionary);
 		}
