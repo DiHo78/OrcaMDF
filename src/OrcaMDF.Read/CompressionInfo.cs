@@ -14,8 +14,8 @@ namespace OrcaMDF.Read
 		private const byte HasCompressionInfo = 0x80;
 
 		// The first byte has 0x02 for an anchor record and 0x04 for a dictionary. Then the page mod count, the
-		// dictionary's offset if there is a dictionary, and the size of the compression info, 2 bytes each. The
-		// anchor record follows.
+		// dictionary's offset if there are both, and the size of the compression info, 2 bytes each. The anchor
+		// record follows, or the dictionary if there is no anchor record.
 		private const byte HasAnchor = 0x02;
 		private const byte HasDictionary = 0x04;
 
@@ -41,11 +41,13 @@ namespace OrcaMDF.Read
 			if ((flags & ~(HasAnchor | HasDictionary)) != 0)
 				throw new NotSupportedException("Compression info flags 0x" + flags.ToString("X2") + " are not supported.");
 
+			bool hasAnchor = (flags & HasAnchor) != 0;
 			bool hasDictionary = (flags & HasDictionary) != 0;
-			int headerLength = hasDictionary ? 7 : 5;
+			bool hasOffset = hasAnchor && hasDictionary;
+			int headerLength = hasOffset ? 7 : 5;
 			var header = page.AsSpan(PageHeaderLength, headerLength);
 
-			int dictionaryOffset = hasDictionary ? BitConverter.ToUInt16(header.Slice(3)) : 0;
+			int dictionaryOffset = hasOffset ? BitConverter.ToUInt16(header.Slice(3)) : headerLength;
 			int size = BitConverter.ToUInt16(header.Slice(headerLength - 2));
 
 			if (size < headerLength || PageHeaderLength + size > page.Length)
@@ -54,7 +56,7 @@ namespace OrcaMDF.Read
 			// Copied, so that a damaged anchor or dictionary cannot reach the records after it.
 			byte[] info = page.AsSpan(PageHeaderLength, size).ToArray();
 
-			var anchor = (flags & HasAnchor) != 0 ? CompressedRecord.Parse(info, headerLength) : null;
+			var anchor = hasAnchor ? CompressedRecord.Parse(info, headerLength) : null;
 			var dictionary = hasDictionary ? ParseDictionary(info.AsSpan(dictionaryOffset)) : Array.Empty<byte[]>();
 
 			return new CompressionInfo(anchor, dictionary);

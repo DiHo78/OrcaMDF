@@ -834,6 +834,25 @@ ALTER TABLE dbo.PageTypesClusteredTable REBUILD WITH (DATA_COMPRESSION = PAGE);
 ALTER TABLE dbo.PageTypesHeapTable REBUILD WITH (DATA_COMPRESSION = PAGE);
 GO
 
+-- dbo.PageDictionaryTable: PAGE-compressed, rebuilt after the insert. The key is the MD5 hash of n, so its values
+-- share no prefix, and c_int repeats 20 values, so that SQL Server gives the pages a dictionary and no anchor record.
+CREATE TABLE dbo.PageDictionaryTable (
+	c_guid uniqueidentifier NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL
+) WITH (DATA_COMPRESSION = PAGE);
+GO
+
+WITH numbers AS (
+	SELECT TOP (1000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.PageDictionaryTable
+SELECT CAST(HASHBYTES('MD5', CAST(n AS varchar(10))) AS uniqueidentifier), n % 20 * 1000003
+FROM numbers;
+
+ALTER TABLE dbo.PageDictionaryTable REBUILD WITH (DATA_COMPRESSION = PAGE);
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

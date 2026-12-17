@@ -345,6 +345,20 @@ Each table has 4 data pages. One of them has compression info with an anchor rec
 0x02, whose header holds no dictionary offset; the test `PageTypesTables_HaveAPageWithAnAnchorAndNoDictionary`
 checks that such a page exists.
 
+## dbo.PageDictionaryTable
+
+A clustered table with `DATA_COMPRESSION = PAGE` and 1000 rows, n = 1 to 1000, rebuilt after the insert:
+`c_guid uniqueidentifier` (primary key) and `c_int int`, both NOT NULL.
+
+- `c_guid`: the MD5 hash of the ASCII text of n, `CAST(HASHBYTES('MD5', …) AS uniqueidentifier)`; its 16 bytes,
+  in storage order, are the hash. .NET's `new Guid(bytes)` takes the same order.
+- `c_int`: (n mod 20) × 1000003.
+
+The keys share no prefix and `c_int` repeats 20 values, so SQL Server gives the pages a dictionary and no
+anchor record: compression info flags 0x04. Such a header, like one with flags 0x02, holds no dictionary offset;
+only flags 0x06 add it. The test `PageDictionaryTable_HasAPageWithADictionaryAndNoAnchor` checks that a page with
+flags 0x04 exists.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,
