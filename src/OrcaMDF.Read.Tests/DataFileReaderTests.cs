@@ -49,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(22 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(25 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -78,7 +78,7 @@ namespace OrcaMDF.Read.Tests
 			{
 				CollectionAssert.AreEqual(
 					new[] { "AddClusteredTable", "AddHeapTable", "AlterClusteredTable", "AlterHeapTable", "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
-						"OverflowTable", "PageClusteredTable", "PageHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
+						"OverflowTable", "PageClusteredTable", "PageDictionaryTable", "PageHeapTable", "PageTypesClusteredTable", "PageTypesHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
 						"RowHeapTable", "SparseTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
 					reader.Tables.Select(x => x.Name));
@@ -873,6 +873,85 @@ namespace OrcaMDF.Read.Tests
 
 			Assert.AreEqual(100, lacking);
 			Assert.IsNotNull(column.Default);
+		}
+
+		private static readonly object[] PageTypesTableCases = FixtureFormulas.Versions
+			.SelectMany(v => FixtureFormulas.PageTypesTables.Select(t => new object[] { v, t })).ToArray();
+
+		// The fixture is only a test of compression info without an anchor record, whose header has no dictionary
+		// offset, if a page has a dictionary and no anchor record: flags 0x04.
+		[TestCaseSource(nameof(Versions))]
+		public void PageDictionaryTable_HasAPageWithADictionaryAndNoAnchor(string version)
+		{
+			var source = new MemoryPageSource(File.ReadAllBytes(FixturePath(version)));
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == "PageDictionaryTable");
+
+			var withInfo = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
+				.Select(x => (x.Bytes[2] & 0x80) != 0 ? x.Bytes[96] : -1)
+				.ToList();
+
+			Assert.Greater(withInfo.Count(x => x == 0x04), 0);
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_PageDictionaryTable_EveryValueMatchesItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var read = reader.ReadTable("PageDictionaryTable");
+				var rows = read.Rows.ToList();
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+
+				var expected = Enumerable.Range(1, FixtureFormulas.PageDictionaryRowCount).Select(FixtureFormulas.ExpectedPageDictionaryTable).ToList();
+				var actual = rows.Select(x => ((Guid)x["c_guid"].Value, (int)x["c_int"].Value)).ToList();
+
+				CollectionAssert.AreEquivalent(expected, actual);
+			}
+		}
+
+		// The fixture is only a test of compression info without a dictionary, whose header has no dictionary
+		// offset, if a page has an anchor record and no dictionary: flags 0x02.
+		[TestCaseSource(nameof(PageTypesTableCases))]
+		public void PageTypesTables_HaveAPageWithAnAnchorAndNoDictionary(string version, string tableName)
+		{
+			var source = new MemoryPageSource(File.ReadAllBytes(FixturePath(version)));
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
+
+			var withInfo = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
+				.Select(x => (x.Bytes[2] & 0x80) != 0 ? x.Bytes[96] : -1)
+				.ToList();
+
+			Assert.Greater(withInfo.Count, 1);
+			Assert.Greater(withInfo.Count(x => x == 0x02), 0);
+		}
+
+		// Values of types the engine does not decode compressed come back UnsupportedType; the rows keep their
+		// other values.
+		[TestCaseSource(nameof(PageTypesTableCases))]
+		public void ReadTable_PageTypesTables_KeepTheRowsOfValuesOfUnsupportedTypes(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				Assert.AreEqual(Compression.Page, reader.Tables.Single(x => x.Name == tableName).Partitions[0].Compression);
+
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToList();
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.PageTypesRowCount), rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+				{
+					int n = (int)row["id"].Value;
+
+					for (int k = 1; k <= FixtureFormulas.PageTypesColumns.Length; k++)
+					{
+						var status = FixtureFormulas.PageTypesIsNull(n, k) ? ValueStatus.Null : ValueStatus.UnsupportedType;
+						Assert.AreEqual(new ColumnValue(null, status), row[FixtureFormulas.PageTypesColumns[k - 1]], "row " + n + ", column " + k);
+					}
+				}
+			}
 		}
 
 		private static readonly object[] PartitionTableCases = FixtureFormulas.Versions

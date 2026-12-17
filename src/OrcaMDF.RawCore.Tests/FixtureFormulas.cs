@@ -4,6 +4,7 @@ using System.Data.SqlTypes;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace OrcaMDF.Tests
@@ -458,6 +459,34 @@ namespace OrcaMDF.Tests
 				["c_later"] = before ? null : "later " + n,
 				["c_default"] = before ? 4242 : n * 7
 			};
+		}
+
+		/// <summary>The PAGE-compressed tables with columns of types the engine does not decode compressed.</summary>
+		public static readonly string[] PageTypesTables = { "PageTypesClusteredTable", "PageTypesHeapTable" };
+
+		public const int PageTypesRowCount = 600;
+
+		/// <summary>The columns of dbo.PageTypesClusteredTable and dbo.PageTypesHeapTable but id, column k at index k − 1.</summary>
+		public static readonly string[] PageTypesColumns =
+		{
+			"c_char", "c_nchar", "c_binary", "c_tinyint", "c_smallint", "c_money", "c_smallmoney", "c_float", "c_real", "c_smalldatetime"
+		};
+
+		/// <summary>Whether column k (1 to 10) of row n of the PageTypes tables is NULL.</summary>
+		public static bool PageTypesIsNull(int n, int k)
+		{
+			return (n + k) % 9 == 0;
+		}
+
+		public const int PageDictionaryRowCount = 1000;
+
+		/// <summary>
+		/// Row n of dbo.PageDictionaryTable: c_guid is the MD5 hash of the ASCII text of n, its 16 bytes in storage
+		/// order; c_int is (n mod 20) × 1000003.
+		/// </summary>
+		public static (Guid Guid, int Int) ExpectedPageDictionaryTable(int n)
+		{
+			return (new Guid(MD5.HashData(Encoding.ASCII.GetBytes(n.ToString(CultureInfo.InvariantCulture)))), n % 20 * 1000003);
 		}
 
 		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>

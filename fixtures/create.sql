@@ -777,6 +777,82 @@ INSERT INTO dbo.AddHeapTable (id, c_int, c_varchar, c_added, c_later, c_default)
 SELECT id, c_int, c_varchar, c_added, c_later, c_default FROM dbo.AddClusteredTable WHERE id > 100 ORDER BY id;
 GO
 
+-- dbo.PageTypesClusteredTable and dbo.PageTypesHeapTable: PAGE-compressed, rebuilt after the insert, with columns of
+-- types the engine does not decode compressed. Column k (1 to 10) is NULL when (n + k) mod 9 = 0.
+CREATE TABLE dbo.PageTypesClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_char char(10) NULL,
+	c_nchar nchar(5) NULL,
+	c_binary binary(4) NULL,
+	c_tinyint tinyint NULL,
+	c_smallint smallint NULL,
+	c_money money NULL,
+	c_smallmoney smallmoney NULL,
+	c_float float NULL,
+	c_real real NULL,
+	c_smalldatetime smalldatetime NULL
+) WITH (DATA_COMPRESSION = PAGE);
+
+CREATE TABLE dbo.PageTypesHeapTable (
+	id int NOT NULL,
+	c_char char(10) NULL,
+	c_nchar nchar(5) NULL,
+	c_binary binary(4) NULL,
+	c_tinyint tinyint NULL,
+	c_smallint smallint NULL,
+	c_money money NULL,
+	c_smallmoney smallmoney NULL,
+	c_float float NULL,
+	c_real real NULL,
+	c_smalldatetime smalldatetime NULL
+) WITH (DATA_COMPRESSION = PAGE);
+GO
+
+WITH numbers AS (
+	SELECT TOP (600) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.PageTypesClusteredTable
+SELECT
+	n,
+	CASE WHEN (n + 1) % 9 <> 0 THEN 'c' + CAST(n AS varchar(9)) END,
+	CASE WHEN (n + 2) % 9 <> 0 THEN N'n' + CAST(n % 1000 AS nvarchar(3)) END,
+	CASE WHEN (n + 3) % 9 <> 0 THEN CAST(n * 1000003 AS binary(4)) END,
+	CASE WHEN (n + 4) % 9 <> 0 THEN n % 256 END,
+	CASE WHEN (n + 5) % 9 <> 0 THEN n * 3 END,
+	CASE WHEN (n + 6) % 9 <> 0 THEN n * CAST(1.5 AS money) END,
+	CASE WHEN (n + 7) % 9 <> 0 THEN n * CAST(0.25 AS smallmoney) END,
+	CASE WHEN (n + 8) % 9 <> 0 THEN n / 7.0E0 END,
+	CASE WHEN (n + 9) % 9 <> 0 THEN CAST(n / 3.0E0 AS real) END,
+	CASE WHEN (n + 10) % 9 <> 0 THEN DATEADD(minute, n, CAST('2000-01-01' AS smalldatetime)) END
+FROM numbers;
+
+INSERT INTO dbo.PageTypesHeapTable
+SELECT * FROM dbo.PageTypesClusteredTable ORDER BY id;
+
+ALTER TABLE dbo.PageTypesClusteredTable REBUILD WITH (DATA_COMPRESSION = PAGE);
+ALTER TABLE dbo.PageTypesHeapTable REBUILD WITH (DATA_COMPRESSION = PAGE);
+GO
+
+-- dbo.PageDictionaryTable: PAGE-compressed, rebuilt after the insert. The key is the MD5 hash of n, so its values
+-- share no prefix, and c_int repeats 20 values, so that SQL Server gives the pages a dictionary and no anchor record.
+CREATE TABLE dbo.PageDictionaryTable (
+	c_guid uniqueidentifier NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL
+) WITH (DATA_COMPRESSION = PAGE);
+GO
+
+WITH numbers AS (
+	SELECT TOP (1000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.PageDictionaryTable
+SELECT CAST(HASHBYTES('MD5', CAST(n AS varchar(10))) AS uniqueidentifier), n % 20 * 1000003
+FROM numbers;
+
+ALTER TABLE dbo.PageDictionaryTable REBUILD WITH (DATA_COMPRESSION = PAGE);
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.
