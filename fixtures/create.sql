@@ -600,7 +600,8 @@ SELECT * FROM dbo.PartitionClusteredTable ORDER BY id;
 GO
 
 -- dbo.SparseTable: sparse columns of eight types, each NULL in most rows, between columns that are not sparse.
--- The sparse values live in the record's sparse vector, after c_label's value; row 1 has no sparse value at all.
+-- The sparse values live in the record's sparse vector, after c_label's value and c_note's, if c_note is not NULL;
+-- a NULL at the end of the variable-length columns is left out before the vector. Row 1 has no sparse value at all.
 CREATE TABLE dbo.SparseTable (
 	id int NOT NULL PRIMARY KEY CLUSTERED,
 	c_dense int NOT NULL,
@@ -612,7 +613,8 @@ CREATE TABLE dbo.SparseTable (
 	c_varchar varchar(50) SPARSE NULL,
 	c_nvarchar nvarchar(50) SPARSE NULL,
 	c_varbinary varbinary(16) SPARSE NULL,
-	c_label varchar(20) NOT NULL
+	c_label varchar(20) NOT NULL,
+	c_note varchar(20) NULL
 );
 GO
 
@@ -633,7 +635,8 @@ SELECT
 	CASE WHEN n = 3 THEN '' WHEN n % 3 = 0 THEN 'sparse ' + CAST(n AS varchar(10)) END,
 	CASE WHEN n % 8 = 0 THEN N'äöü€ ' + CAST(n AS nvarchar(10)) END,
 	CASE WHEN n % 10 = 0 THEN CAST(n * 1000003 AS varbinary(4)) END,
-	'dense ' + CAST(n AS varchar(10))
+	'dense ' + CAST(n AS varchar(10)),
+	CASE WHEN n % 2 = 0 THEN 'note ' + CAST(n AS varchar(10)) END
 FROM numbers;
 GO
 

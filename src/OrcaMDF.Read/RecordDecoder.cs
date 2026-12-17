@@ -42,7 +42,7 @@ namespace OrcaMDF.Read
 				if (record.HasNullBitmap && column.LeafNullBit > record.NullBitmapColumnCount)
 					return MissingValue(column);
 
-				if (column.LeafNullBit > 0 && record.HasNullBitmap && record.NullBitmap[column.LeafNullBit - 1])
+				if (IsNull(record, column))
 					return new ColumnValue(null, ValueStatus.Null);
 
 				if (column.LeafOffset > 0)
@@ -84,20 +84,25 @@ namespace OrcaMDF.Read
 			return column.IsNullable ? new ColumnValue(null, ValueStatus.Null) : Unreadable();
 		}
 
-		// The sparse vector is the variable-length entry after those of the columns that are not sparse; a record
-		// without one has no sparse value. Null if it cannot be read.
+		// The sparse vector is the last variable-length entry, a complex column. The NULLs at the end of the other
+		// variable-length columns are left out before it, so it can sit at the index of a NULL column. A record whose
+		// last entry is the value of a column that is not sparse has no sparse value. Null if it cannot be read.
 		private static Dictionary<int, byte[]> SparseVector(RawPrimaryRecord record, IReadOnlyList<ColumnInfo> columns, int valueCount)
 		{
-			int index = columns.Where(x => !x.IsSparse && x.LeafOffset < 0).Select(x => -x.LeafOffset).DefaultIfEmpty(0).Max();
+			int index = valueCount - 1;
+			var column = columns.FirstOrDefault(x => !x.IsSparse && x.LeafOffset == -(index + 1));
 
-			if (index >= valueCount)
+			if (index < 0 || column != null && !IsNull(record, column) || record.VariableLengthOffsetArray[index] >= 0)
 				return new Dictionary<int, byte[]>();
 
-			// The sparse vector is a complex column, marked by the high bit of its offset.
-			if (record.VariableLengthOffsetArray[index] >= 0)
-				return null;
-
 			return ParseSparseVector(record.VariableLengthOffsetValues[index].ToArray());
+		}
+
+		// NULL by the null bitmap, or not in the record, as it was added after the record was written.
+		private static bool IsNull(RawPrimaryRecord record, ColumnInfo column)
+		{
+			return column.LeafNullBit > 0 && record.HasNullBitmap
+				&& (column.LeafNullBit > record.NullBitmapColumnCount || record.NullBitmap[column.LeafNullBit - 1]);
 		}
 
 		// The complex column id 5, the number of values, their column ids, the end of each value from the start of
