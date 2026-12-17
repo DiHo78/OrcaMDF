@@ -26,6 +26,9 @@ namespace OrcaMDF.Read
 		/// </summary>
 		public IReadOnlyList<short> MissingFileIDs { get; }
 
+		/// <summary>The pages that failed their checksum while the catalog was read.</summary>
+		public IReadOnlyList<PagePointer> CatalogPagesFailed { get; }
+
 		/// <summary>
 		/// Opens the data files of one database read-only, shared for reading.
 		/// </summary>
@@ -53,6 +56,7 @@ namespace OrcaMDF.Read
 			this.owned = owned;
 			pages = new Pages(source);
 			(Tables, DataFileIDs) = Catalog.Read(pages);
+			CatalogPagesFailed = pages.Failed.ToList();
 			MissingFileIDs = DataFileIDs.Where(x => !pages.HasFile(x)).ToList();
 		}
 
@@ -118,6 +122,7 @@ namespace OrcaMDF.Read
 			foreach (var page in pages.DataPages(partition.FirstIam, partition.InRowAllocationUnitID, _ => Report.PagesMissing++))
 			{
 				Report.PagesRead++;
+				Report.Verified(page.Pointer, page.Verification);
 
 				var records = partition.Compression switch
 				{
@@ -135,6 +140,9 @@ namespace OrcaMDF.Read
 						continue;
 					}
 
+					if (page.Verification == PageVerification.Failed)
+						MarkSuspect(values);
+
 					Report.RowsRead++;
 					for (int i = 0; i < values.Length; i++)
 						Report.Count(table.Columns[i].Name, values[i].Status);
@@ -145,6 +153,14 @@ namespace OrcaMDF.Read
 
 			// A forwarded record that no forwarding stub led to has lost its stub.
 			Report.RowsFailed += forwarded.Unreached;
+		}
+
+		// Ok and NULL values of a page that failed its checksum keep their value as Suspect.
+		private static void MarkSuspect(ColumnValue[] values)
+		{
+			for (int i = 0; i < values.Length; i++)
+				if (values[i].Status is ValueStatus.Ok or ValueStatus.Null)
+					values[i] = values[i] with { Status = ValueStatus.Suspect };
 		}
 
 		// The forwarded records of a heap, found on its pages and reached through forwarding stubs.
@@ -162,7 +178,7 @@ namespace OrcaMDF.Read
 
 		private IEnumerable<ColumnValue[]> Decode(DataPage page, Partition partition, LobReader lobs, LobReader rowOverflow, ForwardedRecords forwarded)
 		{
-			var pointer = new PagePointer(page.Header.FileID, page.PageID);
+			var pointer = page.Pointer;
 			int slot = 0;
 
 			foreach (short offset in page.SlotArray)
@@ -218,7 +234,13 @@ namespace OrcaMDF.Read
 				|| !forwarded.Reach(target, targetSlot))
 				return null;
 
-			return RecordDecoder.Decode(record, partition.Columns, lobs, rowOverflow, forwarded: true);
+			var decoded = RecordDecoder.Decode(record, partition.Columns, lobs, rowOverflow, forwarded: true);
+
+			// The row lies on the forwarded record's page, whose checksum counts too.
+			if (page.Verification == PageVerification.Failed)
+				MarkSuspect(decoded);
+
+			return decoded;
 		}
 
 		// Status byte A, bits 1-3.
@@ -276,6 +298,7 @@ namespace OrcaMDF.Read
 			"The transaction log was not applied: the rows are read as the data file holds them, which can be transactionally inconsistent.";
 
 		private readonly Dictionary<string, Dictionary<ValueStatus, long>> values;
+		private readonly List<PagePointer> failedPages = new();
 
 		public long PagesRead { get; internal set; }
 
@@ -289,6 +312,18 @@ namespace OrcaMDF.Read
 		public long RowsRead { get; internal set; }
 		public long RowsFailed { get; internal set; }
 
+		/// <summary>The pages read whose checksum matched.</summary>
+		public long PagesVerified { get; private set; }
+
+		/// <summary>The pages read whose checksum did not match: see <see cref="FailedPages"/>. Their Ok and Null values are Suspect.</summary>
+		public long PagesFailed => failedPages.Count;
+
+		/// <summary>The pages read that were written without a checksum, e.g. with torn-page detection or none.</summary>
+		public long PagesNotVerifiable { get; private set; }
+
+		/// <summary>The pages read that failed their checksum.</summary>
+		public IReadOnlyList<PagePointer> FailedPages => failedPages;
+
 		/// <summary>Always false: the engine does not apply the transaction log.</summary>
 		public bool TransactionLogApplied => false;
 
@@ -300,6 +335,24 @@ namespace OrcaMDF.Read
 		internal TableReport(IEnumerable<string> columnNames)
 		{
 			values = columnNames.ToDictionary(x => x, x => Enum.GetValues<ValueStatus>().ToDictionary(s => s, s => 0L));
+		}
+
+		internal void Verified(PagePointer page, PageVerification verification)
+		{
+			switch (verification)
+			{
+				case PageVerification.Verified:
+					PagesVerified++;
+					break;
+
+				case PageVerification.Failed:
+					failedPages.Add(page);
+					break;
+
+				default:
+					PagesNotVerifiable++;
+					break;
+			}
 		}
 
 		internal void Count(string columnName, ValueStatus status)
