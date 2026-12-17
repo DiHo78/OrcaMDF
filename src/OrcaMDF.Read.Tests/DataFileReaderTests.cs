@@ -49,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(18 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(20 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,7 +77,7 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
+					new[] { "AlterClusteredTable", "AlterHeapTable", "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
 						"OverflowTable", "PageClusteredTable", "PageHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
 						"RowHeapTable", "SparseTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
@@ -789,6 +789,39 @@ namespace OrcaMDF.Read.Tests
 				for (int n = 1; n <= FixtureFormulas.ColumnSetRowCount; n++)
 					foreach (var expected in FixtureFormulas.ExpectedColumnSetTable(n))
 						AssertValue(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		private static readonly object[] AlterTableCases = FixtureFormulas.Versions
+			.SelectMany(v => FixtureFormulas.AlterTables.Select(t => new object[] { v, t })).ToArray();
+
+		// A rebuild after ALTER TABLE renumbers the columns' positions in the record but not their column ids.
+		[TestCaseSource(nameof(AlterTableCases))]
+		public void ReadTable_AlterTables_EveryValueMatchesItsFormulaWithoutTheDroppedColumn(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				var table = reader.Tables.Single(x => x.Name == tableName);
+
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_int int", "c_varchar varchar(50)", "c_added bigint", "c_later varchar(30)" },
+					table.Columns.Select(x => x.ToString()));
+				Assert.AreEqual(tableName == "AlterHeapTable" ? Compression.Page : Compression.None, table.Partitions[0].Compression);
+
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToList();
+
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.AlterRowCount), rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+				{
+					int n = (int)row["id"].Value;
+
+					foreach (var expected in FixtureFormulas.ExpectedAlterTable(n))
+						AssertValue(expected.Value, row[expected.Key], "row " + n + ", " + expected.Key);
+				}
 
 				Assert.AreEqual(0, read.Report.RowsFailed);
 			}

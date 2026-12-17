@@ -663,6 +663,58 @@ SELECT
 FROM numbers;
 GO
 
+-- dbo.AlterClusteredTable and dbo.AlterHeapTable: after the insert, a column added, one dropped and another added,
+-- with updates in between, then rebuilt; the heap with PAGE compression. The rebuild renumbers the columns'
+-- positions in the record, sysrscols.hbcolid, but not their column ids.
+CREATE TABLE dbo.AlterClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_dropped bigint NULL,
+	c_varchar varchar(50) NOT NULL
+);
+
+CREATE TABLE dbo.AlterHeapTable (
+	id int NOT NULL,
+	c_int int NOT NULL,
+	c_dropped bigint NULL,
+	c_varchar varchar(50) NOT NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.AlterClusteredTable
+SELECT n, n * 23, CAST(n AS bigint) * 1000000007, 'alter ' + CAST(n AS varchar(10))
+FROM numbers;
+
+INSERT INTO dbo.AlterHeapTable
+SELECT * FROM dbo.AlterClusteredTable ORDER BY id;
+GO
+
+ALTER TABLE dbo.AlterClusteredTable ADD c_added bigint NULL;
+ALTER TABLE dbo.AlterHeapTable ADD c_added bigint NULL;
+GO
+
+UPDATE dbo.AlterClusteredTable SET c_added = CAST(id AS bigint) * 3000000019 WHERE id % 2 = 0;
+UPDATE dbo.AlterHeapTable SET c_added = CAST(id AS bigint) * 3000000019 WHERE id % 2 = 0;
+
+ALTER TABLE dbo.AlterClusteredTable DROP COLUMN c_dropped;
+ALTER TABLE dbo.AlterHeapTable DROP COLUMN c_dropped;
+
+ALTER TABLE dbo.AlterClusteredTable ADD c_later varchar(30) NULL;
+ALTER TABLE dbo.AlterHeapTable ADD c_later varchar(30) NULL;
+GO
+
+UPDATE dbo.AlterClusteredTable SET c_later = 'later ' + CAST(id AS varchar(10)) WHERE id % 5 = 0;
+UPDATE dbo.AlterHeapTable SET c_later = 'later ' + CAST(id AS varchar(10)) WHERE id % 5 = 0;
+GO
+
+ALTER TABLE dbo.AlterClusteredTable REBUILD;
+ALTER TABLE dbo.AlterHeapTable REBUILD WITH (DATA_COMPRESSION = PAGE);
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

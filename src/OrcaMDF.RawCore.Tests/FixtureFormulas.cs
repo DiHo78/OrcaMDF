@@ -415,6 +415,26 @@ namespace OrcaMDF.Tests
 			return expected;
 		}
 
+		/// <summary>The tables changed by ALTER TABLE and rebuilt: the clustered table plainly, the heap with PAGE compression.</summary>
+		public static readonly string[] AlterTables = { "AlterClusteredTable", "AlterHeapTable" };
+
+		public const int AlterRowCount = 100;
+
+		/// <summary>
+		/// Every column of row n of dbo.AlterClusteredTable and dbo.AlterHeapTable; null for NULL.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedAlterTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n * 23,
+				["c_varchar"] = "alter " + n,
+				["c_added"] = n % 2 == 0 ? n * 3000000019L : null,
+				["c_later"] = n % 5 == 0 ? "later " + n : null
+			};
+		}
+
 		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>
 		public static readonly Dictionary<string, int> MultiFileTables = new()
 		{
