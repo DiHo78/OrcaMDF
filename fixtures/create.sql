@@ -853,6 +853,40 @@ FROM numbers;
 ALTER TABLE dbo.PageDictionaryTable REBUILD WITH (DATA_COMPRESSION = PAGE);
 GO
 
+-- dbo.ComputedClusteredTable and dbo.ComputedHeapTable: a computed column that is not stored, c_comp, and one that
+-- is, c_pers, between stored columns. A persisted computed column needs QUOTED_IDENTIFIER on, which sqlcmd
+-- turns off.
+SET QUOTED_IDENTIFIER ON;
+
+CREATE TABLE dbo.ComputedClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	v int NOT NULL,
+	c_comp AS v * 2,
+	c_pers AS v + 1 PERSISTED,
+	c_varchar varchar(20) NOT NULL
+);
+
+CREATE TABLE dbo.ComputedHeapTable (
+	id int NOT NULL,
+	v int NOT NULL,
+	c_comp AS v * 2,
+	c_pers AS v + 1 PERSISTED,
+	c_varchar varchar(20) NOT NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.ComputedClusteredTable (id, v, c_varchar)
+SELECT n, n * 31, 'computed ' + CAST(n AS varchar(10))
+FROM numbers;
+
+INSERT INTO dbo.ComputedHeapTable (id, v, c_varchar)
+SELECT id, v, c_varchar FROM dbo.ComputedClusteredTable ORDER BY id;
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

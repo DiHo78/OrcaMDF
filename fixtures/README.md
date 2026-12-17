@@ -359,6 +359,23 @@ anchor record: compression info flags 0x04. Such a header, like one with flags 0
 only flags 0x06 add it. The test `PageDictionaryTable_HasAPageWithADictionaryAndNoAnchor` checks that a page with
 flags 0x04 exists.
 
+## dbo.ComputedClusteredTable and dbo.ComputedHeapTable
+
+A clustered table (primary key `id`) and a heap with the same 100 rows, n = 1 to 100:
+
+| Column | Type | Value |
+| --- | --- | --- |
+| `id` | `int` | n |
+| `v` | `int` | n × 31 |
+| `c_comp` | `AS v * 2` | not stored |
+| `c_pers` | `AS v + 1 PERSISTED` | n × 31 + 1 |
+| `c_varchar` | `varchar(20)` | `computed ` + n |
+
+`sys.syscolpars.status` marks both computed columns with 0x10, and the persisted one also with 0x40. `c_pers` has a
+row in `sys.sysrscols` and is stored like any other column; `c_comp` has none, and the read API gives it as
+`UnsupportedType`. `create.sql` sets `QUOTED_IDENTIFIER` on before these tables, which a persisted computed
+column needs and sqlcmd turns off.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,

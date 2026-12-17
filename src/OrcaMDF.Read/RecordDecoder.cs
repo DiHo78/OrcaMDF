@@ -35,6 +35,9 @@ namespace OrcaMDF.Read
 				if (column.IsColumnSet)
 					return default;
 
+				if (column.IsComputed)
+					return new ColumnValue(null, ValueStatus.UnsupportedType);
+
 				if (column.IsSparse)
 					return DecodeSparse(column, sparse);
 
@@ -228,6 +231,9 @@ namespace OrcaMDF.Read
 		{
 			return columns.Select(column =>
 			{
+				if (column.IsComputed)
+					return new ColumnValue(null, ValueStatus.UnsupportedType);
+
 				if (column.LeafOffset >= 0)
 					throw new InvalidDataException("Column " + column.Name + " has no CD array index.");
 
