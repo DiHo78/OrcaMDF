@@ -18,11 +18,17 @@ namespace OrcaMDF.Read
 		UnsupportedType,
 
 		/// <summary>The value is stored off-row and its pages are missing or damaged.</summary>
-		LobMissing
+		LobMissing,
+
+		/// <summary>
+		/// The value was decoded, as Ok or NULL, from a page that failed its checksum; it may be damaged.
+		/// </summary>
+		Suspect
 	}
 
 	/// <summary>
-	/// A column value and its status. Value is null unless Status is Ok.
+	/// A column value and its status. Value is null unless Status is Ok or Suspect; a Suspect value carries the
+	/// decoded value, or null for a stored NULL.
 	/// </summary>
 	public readonly record struct ColumnValue(object Value, ValueStatus Status);
 

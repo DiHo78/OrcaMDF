@@ -7,11 +7,12 @@ using System.Linq;
 
 namespace OrcaMDF.Read
 {
-	internal readonly record struct PagePointer(short FileID, int PageID)
+	/// <summary>A page, by its file id and page id.</summary>
+	public readonly record struct PagePointer(short FileID, int PageID)
 	{
 		public bool IsNull => PageID == 0 && FileID == 0;
 
-		public static PagePointer FromBytes(byte[] bytes, int offset)
+		internal static PagePointer FromBytes(byte[] bytes, int offset)
 		{
 			return new PagePointer(BitConverter.ToInt16(bytes, offset + 4), BitConverter.ToInt32(bytes, offset));
 		}
@@ -24,10 +25,13 @@ namespace OrcaMDF.Read
 	{
 		public byte[] Bytes { get; }
 
+		public PageVerification Verification { get; }
+
 		public DataPage(int pageID, byte[] bytes)
 			: base(pageID, bytes)
 		{
 			Bytes = bytes;
+			Verification = PageChecksum.Verify(bytes);
 		}
 	}
 
@@ -41,6 +45,10 @@ namespace OrcaMDF.Read
 
 		private readonly IPageSource source;
 		private readonly Dictionary<short, bool> files = new();
+		private readonly HashSet<PagePointer> failed = new();
+
+		/// <summary>The pages read so far that failed their checksum.</summary>
+		public IReadOnlyCollection<PagePointer> Failed => failed;
 
 		public Pages(IPageSource source)
 		{
@@ -72,7 +80,12 @@ namespace OrcaMDF.Read
 
 		public DataPage Get(PagePointer pointer)
 		{
-			return new DataPage(pointer.PageID, GetBytes(pointer));
+			var page = new DataPage(pointer.PageID, GetBytes(pointer));
+
+			if (page.Verification == PageVerification.Failed)
+				failed.Add(pointer);
+
+			return page;
 		}
 
 		public byte[] GetBytes(PagePointer pointer)

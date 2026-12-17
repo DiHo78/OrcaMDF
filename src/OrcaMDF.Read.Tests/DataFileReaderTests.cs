@@ -300,7 +300,7 @@ namespace OrcaMDF.Read.Tests
 					&& file.AsSpan(p * 8192 + 96 + 14, value.Length).SequenceEqual(value));
 
 				Array.Clear(file, pageID * 8192, 8192);
-				File.WriteAllBytes(path, file);
+				File.WriteAllBytes(path, RestoreChecksums(file));
 
 				var missing = ReadLobTableExpectingOkElse(path, ValueStatus.LobMissing);
 
@@ -335,7 +335,7 @@ namespace OrcaMDF.Read.Tests
 			var (newPage, newSlot) = target(pageID, 0);
 			BitConverter.GetBytes(newPage).CopyTo(file, record + 4 + 16 + 8);
 			BitConverter.GetBytes(newSlot).CopyTo(file, record + 4 + 16 + 14);
-			File.WriteAllBytes(path, file);
+			File.WriteAllBytes(path, RestoreChecksums(file));
 
 			var missing = ReadLobTableExpectingOkElse(path, ValueStatus.LobMissing);
 
@@ -481,7 +481,7 @@ namespace OrcaMDF.Read.Tests
 			var (newPage, newSlot) = target(file, pointer);
 			BitConverter.GetBytes(newPage).CopyTo(file, pointer.FileOffset + 16);
 			BitConverter.GetBytes(newSlot).CopyTo(file, pointer.FileOffset + 22);
-			File.WriteAllBytes(path, file);
+			File.WriteAllBytes(path, RestoreChecksums(file));
 
 			using (var reader = DataFileReader.Open(path))
 			{
@@ -615,7 +615,7 @@ namespace OrcaMDF.Read.Tests
 				int offset = XmlVariantTableValueOffset(file, 1, "c_variant");
 				Assert.AreEqual(56, file[offset], "row 1 holds an int");
 				file[offset] = 240;
-				File.WriteAllBytes(path, file);
+				File.WriteAllBytes(path, RestoreChecksums(file));
 
 				ReadXmlVariantTableExpectingOkElse(path, "row 1, c_variant", ValueStatus.UnsupportedType);
 			});
@@ -640,7 +640,7 @@ namespace OrcaMDF.Read.Tests
 				int offset = XmlVariantTableValueOffset(file, 2, "c_xml");
 				Assert.AreEqual(0xDF, file[offset]);
 				file[offset + index] = value;
-				File.WriteAllBytes(path, file);
+				File.WriteAllBytes(path, RestoreChecksums(file));
 
 				ReadXmlVariantTableExpectingOkElse(path, "row 2, c_xml", ValueStatus.Unreadable);
 			});
@@ -954,6 +954,150 @@ namespace OrcaMDF.Read.Tests
 			}
 		}
 
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_EveryTableOfTheFixture_PassesItsChecksums(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.IsEmpty(reader.CatalogPagesFailed);
+
+				foreach (var table in reader.Tables)
+				{
+					var read = reader.ReadTable(table.Name);
+					var rows = read.Rows.ToList();
+
+					Assert.AreEqual(0, read.Report.PagesFailed, table.Name);
+					CollectionAssert.IsEmpty(read.Report.FailedPages, table.Name);
+					Assert.AreEqual(read.Report.PagesRead, read.Report.PagesVerified + read.Report.PagesNotVerifiable, table.Name);
+					Assert.IsFalse(rows.SelectMany(x => x.Values).Any(x => x.Status == ValueStatus.Suspect), table.Name);
+				}
+			}
+		}
+
+		// Flips the lowest bit of c_int in the record of row n of dbo.ClusteredTable; returns the record's page.
+		private static PagePointer FlipClusteredTableBit(string path, int n)
+		{
+			var file = File.ReadAllBytes(path);
+			var source = new MemoryPageSource(file);
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == "ClusteredTable");
+
+			foreach (var page in new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID))
+				foreach (short offset in page.SlotArray)
+					if (BitConverter.ToInt32(page.Bytes, offset + 4) == n)
+					{
+						// id at record offset 4, c_int at 8.
+						file[page.PageID * 8192 + offset + 8] ^= 1;
+						File.WriteAllBytes(path, file);
+						return new PagePointer(page.Header.FileID, page.PageID);
+					}
+
+			throw new InvalidOperationException("No record of row " + n);
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_APageWithAFlippedBit_GivesItsValuesAsSuspectAndNamesThePage(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				const int flipped = 500;
+				var damaged = FlipClusteredTableBit(path, flipped);
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					var page = new Pages(new MemoryPageSource(File.ReadAllBytes(path))).Get(damaged);
+					var onPage = page.SlotArray.Select(offset => BitConverter.ToInt32(page.Bytes, offset + 4)).ToHashSet();
+
+					var read = reader.ReadTable("ClusteredTable");
+					var rows = read.Rows.ToList();
+
+					Assert.AreEqual(FixtureFormulas.RowCount, rows.Count);
+					Assert.AreEqual(0, read.Report.RowsFailed);
+					Assert.AreEqual(1, read.Report.PagesFailed);
+					CollectionAssert.AreEqual(new[] { damaged }, read.Report.FailedPages);
+					Assert.AreEqual(read.Report.PagesRead - 1, read.Report.PagesVerified);
+
+					foreach (var row in rows)
+					{
+						int n = (int)row["id"].Value;
+						var expectedRow = FixtureFormulas.Expected(n);
+						expectedRow["c_datetime2"] = FixtureFormulas.ExpectedDateTime2(n);
+						if (n == flipped)
+							expectedRow["c_int"] = (int)expectedRow["c_int"] ^ 1;
+
+						foreach (var expected in expectedRow)
+						{
+							string name = "row " + n + ", " + expected.Key;
+
+							if (onPage.Contains(n))
+								Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Suspect), row[expected.Key], name);
+							else
+								AssertValue(expected.Value, row[expected.Key], name);
+						}
+					}
+
+					Assert.Greater(read.Report.ValuesPerStatus["c_nullable"][ValueStatus.Suspect], 0);
+				}
+			});
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_APageWithoutTheChecksumFlag_CountsAsNotVerifiableAndKeepsItsValuesOk(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				var source = new MemoryPageSource(file);
+				var table = new DataFileReader(source).Tables.Single(x => x.Name == "ClusteredTable");
+				var page = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID).First();
+
+				// m_flagBits at header offset 4: 0x0200 marks a page with a checksum.
+				Assert.AreNotEqual(0, file[page.PageID * 8192 + 5] & 0x02);
+				file[page.PageID * 8192 + 5] &= unchecked((byte)~0x02);
+				File.WriteAllBytes(path, file);
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					var read = reader.ReadTable("ClusteredTable");
+					var rows = read.Rows.ToList();
+
+					Assert.AreEqual(1, read.Report.PagesNotVerifiable);
+					Assert.AreEqual(0, read.Report.PagesFailed);
+					Assert.AreEqual(read.Report.PagesRead - 1, read.Report.PagesVerified);
+
+					foreach (var row in rows)
+					{
+						int n = (int)row["id"].Value;
+						foreach (var expected in FixtureFormulas.Expected(n))
+							AssertValue(expected.Value, row[expected.Key], "row " + n + ", " + expected.Key);
+					}
+				}
+			});
+		}
+
+		// A bit in the free space of the first page of sys.sysallocunits, which changes no record.
+		[TestCaseSource(nameof(Versions))]
+		public void Open_ListsACatalogPageThatFailsItsChecksum(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				var pages = new Pages(new MemoryPageSource(file));
+				var boot = new RawCore.RawBootPage(pages.Get(new PagePointer(1, 9)));
+				var catalogPage = new PagePointer(boot.FirstSysIndexesFileID, boot.FirstSysIndexesPageID);
+				var header = pages.Get(catalogPage).Header;
+
+				Assert.Less(header.FreeData, 8192 - 2 * header.SlotCnt, "the page has free space");
+				file[catalogPage.PageID * 8192 + header.FreeData] ^= 0x10;
+				File.WriteAllBytes(path, file);
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					CollectionAssert.Contains(reader.CatalogPagesFailed, catalogPage);
+					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
+				}
+			});
+		}
+
 		private static readonly object[] PartitionTableCases = FixtureFormulas.Versions
 			.SelectMany(v => FixtureFormulas.PartitionTables.Select(t => new object[] { v, t })).ToArray();
 
@@ -1144,7 +1288,7 @@ namespace OrcaMDF.Read.Tests
 			var (newPage, newSlot) = target(file, stubs);
 			BitConverter.GetBytes(newPage).CopyTo(file, stubs[0].FileOffset + 1);
 			BitConverter.GetBytes(newSlot).CopyTo(file, stubs[0].FileOffset + 7);
-			File.WriteAllBytes(path, file);
+			File.WriteAllBytes(path, RestoreChecksums(file));
 
 			var read = new DataFileReader(new MemoryPageSource(file)).ReadTable("ForwardedTable");
 			var rows = read.Rows.ToList();
@@ -1236,8 +1380,24 @@ namespace OrcaMDF.Read.Tests
 				[ValueStatus.Null] = nul,
 				[ValueStatus.Unreadable] = 0,
 				[ValueStatus.UnsupportedType] = unsupported,
-				[ValueStatus.LobMissing] = 0
+				[ValueStatus.LobMissing] = 0,
+				[ValueStatus.Suspect] = 0
 			};
+		}
+
+		// Gives every page with a checksum the checksum of its bytes, so that a test of a damaged value is not a
+		// test of a damaged page as well.
+		private static byte[] RestoreChecksums(byte[] file)
+		{
+			for (int page = 0; page < file.Length / 8192; page++)
+			{
+				var bytes = file.AsSpan(page * 8192, 8192).ToArray();
+
+				if (PageChecksum.Verify(bytes) == PageVerification.Failed)
+					BitConverter.GetBytes(PageChecksum.Compute(bytes)).CopyTo(file, page * 8192 + 60);
+			}
+
+			return file;
 		}
 
 		private class MemoryPageSource : IPageSource
