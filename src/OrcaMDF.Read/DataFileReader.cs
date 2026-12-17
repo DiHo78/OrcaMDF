@@ -122,7 +122,7 @@ namespace OrcaMDF.Read
 			foreach (var page in pages.DataPages(partition.FirstIam, partition.InRowAllocationUnitID, _ => Report.PagesMissing++))
 			{
 				Report.PagesRead++;
-				Report.Verified(new PagePointer(page.Header.FileID, page.PageID), page.Verification);
+				Report.Verified(page.Pointer, page.Verification);
 
 				var records = partition.Compression switch
 				{
@@ -178,7 +178,7 @@ namespace OrcaMDF.Read
 
 		private IEnumerable<ColumnValue[]> Decode(DataPage page, Partition partition, LobReader lobs, LobReader rowOverflow, ForwardedRecords forwarded)
 		{
-			var pointer = new PagePointer(page.Header.FileID, page.PageID);
+			var pointer = page.Pointer;
 			int slot = 0;
 
 			foreach (short offset in page.SlotArray)
@@ -315,7 +315,7 @@ namespace OrcaMDF.Read
 		/// <summary>The pages read whose checksum matched.</summary>
 		public long PagesVerified { get; private set; }
 
-		/// <summary>The pages read whose checksum did not match: see <see cref="FailedPages"/>. Their values are Suspect.</summary>
+		/// <summary>The pages read whose checksum did not match: see <see cref="FailedPages"/>. Their Ok and Null values are Suspect.</summary>
 		public long PagesFailed => failedPages.Count;
 
 		/// <summary>The pages read that were written without a checksum, e.g. with torn-page detection or none.</summary>

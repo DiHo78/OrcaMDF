@@ -25,12 +25,16 @@ namespace OrcaMDF.Read
 	{
 		public byte[] Bytes { get; }
 
+		/// <summary>The pointer the page was read through, which a damaged header cannot change.</summary>
+		public PagePointer Pointer { get; }
+
 		public PageVerification Verification { get; }
 
-		public DataPage(int pageID, byte[] bytes)
-			: base(pageID, bytes)
+		public DataPage(PagePointer pointer, byte[] bytes)
+			: base(pointer.PageID, bytes)
 		{
 			Bytes = bytes;
+			Pointer = pointer;
 			Verification = PageChecksum.Verify(bytes);
 		}
 	}
@@ -80,7 +84,7 @@ namespace OrcaMDF.Read
 
 		public DataPage Get(PagePointer pointer)
 		{
-			var page = new DataPage(pointer.PageID, GetBytes(pointer));
+			var page = new DataPage(pointer, GetBytes(pointer));
 
 			if (page.Verification == PageVerification.Failed)
 				failed.Add(pointer);
