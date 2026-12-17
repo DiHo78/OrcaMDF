@@ -38,6 +38,10 @@ namespace OrcaMDF.Read
 				if (column.IsSparse)
 					return DecodeSparse(column, sparse);
 
+				// A column added after the record was written is not in it.
+				if (record.HasNullBitmap && column.LeafNullBit > record.NullBitmapColumnCount)
+					return MissingValue(column);
+
 				if (column.LeafNullBit > 0 && record.HasNullBitmap && record.NullBitmap[column.LeafNullBit - 1])
 					return new ColumnValue(null, ValueStatus.Null);
 
@@ -68,6 +72,16 @@ namespace OrcaMDF.Read
 					decoded[i] = ColumnSet(columns, decoded);
 
 			return decoded;
+		}
+
+		// The default the column was added with, if it was added with one as a metadata-only change, else NULL. A
+		// default whose base type is not the column's is not verified.
+		private static ColumnValue MissingValue(ColumnInfo column)
+		{
+			if (column.Default != null)
+				return DecodeVariant(column.Default).Value is VariantValue value && value.BaseType == column.TypeName ? Ok(value.Value) : Unreadable();
+
+			return column.IsNullable ? new ColumnValue(null, ValueStatus.Null) : Unreadable();
 		}
 
 		// The sparse vector is the variable-length entry after those of the columns that are not sparse; a record
