@@ -229,9 +229,10 @@ sides, removes the namespace declarations and compares them with `XNode.DeepEqua
 
 ## dbo.SparseTable
 
-A clustered table (primary key `id`) with 200 rows, n = 1 to 200. `c_dense` and `c_label` are not sparse; the
-other columns are `SPARSE NULL`, and their values live in the record's sparse vector, which follows the value of
-`c_label`. Row 1 has no sparse value at all.
+A clustered table (primary key `id`) with 200 rows, n = 1 to 200. `c_dense`, `c_label` and `c_note` are not
+sparse; the other columns are `SPARSE NULL`, and their values live in the record's sparse vector, the last
+variable-length entry. SQL Server leaves out a NULL at the end of the variable-length columns before the vector,
+so in the odd rows, where `c_note` is NULL, the vector follows `c_label`. Row 1 has no sparse value at all.
 
 | Column | Type | Value |
 | --- | --- | --- |
@@ -246,6 +247,7 @@ other columns are `SPARSE NULL`, and their values live in the record's sparse ve
 | `c_nvarchar` | `nvarchar(50) SPARSE` | `äöü€ ` + n when n mod 8 = 0, else NULL |
 | `c_varbinary` | `varbinary(16) SPARSE` | n × 1000003 as a big-endian 32-bit integer when n mod 10 = 0, else NULL |
 | `c_label` | `varchar(20)` | `dense ` + n |
+| `c_note` | `varchar(20) NULL` | `note ` + n when n mod 2 = 0, else NULL |
 
 ## dbo.ColumnSetTable
 
