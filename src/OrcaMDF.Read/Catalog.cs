@@ -163,7 +163,10 @@ namespace OrcaMDF.Read
 			long rowsetID = (long)rowset["rowsetid"];
 			var allocUnit = inRowAllocUnits[rowsetID];
 
-			var layout = rscols.Where(x => (long)x["rsid"] == rowsetID).ToDictionary(x => (int)x["hbcolid"]);
+			// rscolid is the column id of syscolpars; hbcolid, the column's position in the record, differs from it
+			// once a column was dropped and the table rebuilt. A dropped column that is still in the records has
+			// an rscolid of its own, which no column id matches.
+			var layout = rscols.Where(x => (long)x["rsid"] == rowsetID).ToDictionary(x => (int)x["rscolid"]);
 
 			var partitionColumns = columns
 				.Where(x => (int)x["id"] == objectID && (short)x["number"] == 0)

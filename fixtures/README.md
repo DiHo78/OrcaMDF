@@ -269,6 +269,29 @@ with the value as XML text: an integer, the decimal with its 2 decimal places, t
 `varchar` with `&`, `<` and `>` escaped as `&amp;`, `&lt;` and `&gt;`. NULL when all four are NULL. Row 12, for
 example: `<c_int>-216</c_int><c_varchar>set &lt;12&gt; &amp; more</c_varchar><c_decimal>150.00</c_decimal>`.
 
+## dbo.AlterClusteredTable and dbo.AlterHeapTable
+
+A clustered table (primary key `id`) and a heap with the same 100 rows, n = 1 to 100, changed by `ALTER TABLE`
+after the insert:
+
+1. Created with `id int`, `c_int int` = n × 23, `c_dropped bigint NULL` = n × 1000000007 and
+   `c_varchar varchar(50)` = `alter ` + n, then the rows inserted.
+2. `ADD c_added bigint NULL`, then `c_added` = n × 3000000019 for even n.
+3. `DROP COLUMN c_dropped`, `ADD c_later varchar(30) NULL`, then `c_later` = `later ` + n for n mod 5 = 0.
+4. Rebuilt: the clustered table with `ALTER TABLE … REBUILD`, the heap with
+   `REBUILD WITH (DATA_COMPRESSION = PAGE)`.
+
+| Column | Type | Value |
+| --- | --- | --- |
+| `id` | `int` | n |
+| `c_int` | `int` | n × 23 |
+| `c_varchar` | `varchar(50)` | `alter ` + n |
+| `c_added` | `bigint NULL` | n × 3000000019 when n mod 2 = 0, else NULL |
+| `c_later` | `varchar(30) NULL` | `later ` + n when n mod 5 = 0, else NULL |
+
+The columns keep their column ids 1, 2, 4, 5 and 6; the rebuild gives them the positions 1 to 5 in the record,
+`hbcolid` in `sys.sysrscols`, whose `rscolid` is the column id.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,
