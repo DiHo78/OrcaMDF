@@ -489,6 +489,25 @@ namespace OrcaMDF.Tests
 			return (new Guid(MD5.HashData(Encoding.ASCII.GetBytes(n.ToString(CultureInfo.InvariantCulture)))), n % 20 * 1000003);
 		}
 
+		/// <summary>The tables with a computed column that is not stored, c_comp, and one that is, c_pers.</summary>
+		public static readonly string[] ComputedTables = { "ComputedClusteredTable", "ComputedHeapTable" };
+
+		public const int ComputedRowCount = 100;
+
+		/// <summary>
+		/// The stored columns of row n of dbo.ComputedClusteredTable and dbo.ComputedHeapTable; c_comp is not stored.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedComputedTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["v"] = n * 31,
+				["c_pers"] = n * 31 + 1,
+				["c_varchar"] = "computed " + n
+			};
+		}
+
 		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>
 		public static readonly Dictionary<string, int> MultiFileTables = new()
 		{

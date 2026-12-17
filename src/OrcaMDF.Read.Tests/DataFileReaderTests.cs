@@ -49,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(25 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(27 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,7 +77,7 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "AddClusteredTable", "AddHeapTable", "AlterClusteredTable", "AlterHeapTable", "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
+					new[] { "AddClusteredTable", "AddHeapTable", "AlterClusteredTable", "AlterHeapTable", "ClusteredTable", "ColumnSetTable", "ComputedClusteredTable", "ComputedHeapTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
 						"OverflowTable", "PageClusteredTable", "PageDictionaryTable", "PageHeapTable", "PageTypesClusteredTable", "PageTypesHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
 						"RowHeapTable", "SparseTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
@@ -1121,6 +1121,37 @@ namespace OrcaMDF.Read.Tests
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
 			});
+		}
+
+		private static readonly object[] ComputedTableCases = FixtureFormulas.Versions
+			.SelectMany(v => FixtureFormulas.ComputedTables.Select(t => new object[] { v, t })).ToArray();
+
+		// A computed column that is not stored has no value in the record; a persisted one is stored like any other.
+		[TestCaseSource(nameof(ComputedTableCases))]
+		public void ReadTable_ComputedTables_GiveTheStoredValuesAndTheUnstoredColumnAsUnsupportedType(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "v int", "c_comp int", "c_pers int", "c_varchar varchar(20)" },
+					reader.Tables.Single(x => x.Name == tableName).Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToList();
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.ComputedRowCount), rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+				{
+					int n = (int)row["id"].Value;
+
+					foreach (var expected in FixtureFormulas.ExpectedComputedTable(n))
+						AssertValue(expected.Value, row[expected.Key], "row " + n + ", " + expected.Key);
+
+					Assert.AreEqual(new ColumnValue(null, ValueStatus.UnsupportedType), row["c_comp"], "row " + n + ", c_comp");
+				}
+			}
 		}
 
 		private static readonly object[] PartitionTableCases = FixtureFormulas.Versions

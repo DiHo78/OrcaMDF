@@ -28,9 +28,12 @@ namespace OrcaMDF.Read
 		// sys.sysseobjvalues.valclass of the default a column was added with as a metadata-only change.
 		private const byte OutOfRowDefault = 1;
 
-		// sys.syscolpars.status bits of a sparse column and of a column set.
+		// sys.syscolpars.status bits of a sparse column and of a column set, and of a computed column and a
+		// persisted one.
 		private const int SparseStatus = 0x1000000;
 		private const int ColumnSetStatus = 0x2000000;
+		private const int ComputedStatus = 0x10;
+		private const int PersistedStatus = 0x40;
 
 		// The leading columns of the base tables, in their physical order. Only these are read.
 		private static readonly IRawType[] sysallocunits = {
@@ -197,6 +200,11 @@ namespace OrcaMDF.Read
 					if ((status & ColumnSetStatus) != 0)
 						return new ColumnInfo((int)x["colid"], (string)x["name"], (byte)x["xtype"], (short)x["length"], (byte)x["prec"],
 							(byte)x["scale"], true, 0, 0, 0, isColumnSet: true);
+
+					// A computed column that is not persisted is not stored either; a persisted one is.
+					if ((status & (ComputedStatus | PersistedStatus)) == ComputedStatus)
+						return new ColumnInfo((int)x["colid"], (string)x["name"], (byte)x["xtype"], (short)x["length"], (byte)x["prec"],
+							(byte)x["scale"], (status & 1) == 0, 0, 0, 0, isComputed: true);
 
 					var rscol = layout[(int)x["colid"]];
 
