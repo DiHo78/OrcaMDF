@@ -23,6 +23,10 @@ namespace OrcaMDF.Read
 		private const int SysSchObjsID = 34;
 		private const int SysColParsID = 41;
 		private const int SysRsColsID = 3;
+		private const int SysSeObjValuesID = 9;
+
+		// sys.sysseobjvalues.valclass of the default a column was added with as a metadata-only change.
+		private const byte OutOfRowDefault = 1;
 
 		// sys.syscolpars.status bits of a sparse column and of a column set.
 		private const int SparseStatus = 0x1000000;
@@ -98,6 +102,15 @@ namespace OrcaMDF.Read
 			RawType.SmallInt("bitpos")
 		};
 
+		private static readonly IRawType[] sysseobjvalues = {
+			RawType.TinyInt("valclass"),
+			RawType.BigInt("id"),
+			RawType.BigInt("subid"),
+			RawType.Int("valnum"),
+			// A sql_variant.
+			RawType.VarBinary("value")
+		};
+
 		/// <summary>
 		/// Reads the user tables, and the file ids of the database's data files, which a table's pages may lie in.
 		/// </summary>
@@ -136,6 +149,11 @@ namespace OrcaMDF.Read
 			var columns = baseTable(SysColParsID, syscolpars);
 			var rscols = baseTable(SysRsColsID, sysrscols);
 
+			// The defaults by rowset id and hbcolid; valnum 0 is the default value.
+			var defaults = baseTable(SysSeObjValuesID, sysseobjvalues)
+				.Where(x => (byte)x["valclass"] == OutOfRowDefault && (int)x["valnum"] == 0)
+				.ToDictionary(x => ((long)x["id"], (int)(long)x["subid"]), x => (byte[])x["value"]);
+
 			var tables = new List<TableInfo>();
 
 			foreach (var table in objects.Where(IsUserTable).OrderBy(x => (string)x["name"], StringComparer.Ordinal))
@@ -147,7 +165,7 @@ namespace OrcaMDF.Read
 				var partitions = rowsets
 					.Where(x => (int)x["idmajor"] == objectID && (int)x["idminor"] <= 1)
 					.OrderBy(x => (int)x["numpart"])
-					.Select(rowset => ReadPartition(rowset, objectID, allocUnits, inRowAllocUnits, columns, rscols))
+					.Select(rowset => ReadPartition(rowset, objectID, allocUnits, inRowAllocUnits, columns, rscols, defaults))
 					.ToList();
 
 				tables.Add(new TableInfo(objectID, (string)table["name"], partitions));
@@ -158,7 +176,7 @@ namespace OrcaMDF.Read
 
 		private static Partition ReadPartition(Dictionary<string, object> rowset, int objectID, List<Dictionary<string, object>> allocUnits,
 			Dictionary<long, Dictionary<string, object>> inRowAllocUnits, List<Dictionary<string, object>> columns,
-			List<Dictionary<string, object>> rscols)
+			List<Dictionary<string, object>> rscols, Dictionary<(long, int), byte[]> defaults)
 		{
 			long rowsetID = (long)rowset["rowsetid"];
 			var allocUnit = inRowAllocUnits[rowsetID];
@@ -194,7 +212,10 @@ namespace OrcaMDF.Read
 						(short)((int)rscol["offset"] & 0xFFFF),
 						(short)((int)rscol["nullbit"] & 0xFFFF),
 						(byte)((short)rscol["bitpos"] & 0xFF),
-						isSparse: (status & SparseStatus) != 0);
+						isSparse: (status & SparseStatus) != 0)
+					{
+						Default = defaults.GetValueOrDefault((rowsetID, (int)rscol["hbcolid"]))
+					};
 				})
 				.ToList();
 

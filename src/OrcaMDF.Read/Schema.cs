@@ -91,6 +91,12 @@ namespace OrcaMDF.Read
 		/// <summary>The column set of the sparse columns, which is not stored.</summary>
 		internal bool IsColumnSet { get; }
 
+		/// <summary>
+		/// The sql_variant of the default the column was added with as a metadata-only change, which records written
+		/// before lack; null if there is none.
+		/// </summary>
+		internal byte[] Default { get; init; }
+
 		internal ColumnInfo(int columnID, string name, byte systemTypeID, short maxLength, byte precision, byte scale, bool isNullable,
 			short leafOffset, short leafNullBit, byte leafBitPosition, bool isSparse = false, bool isColumnSet = false)
 		{

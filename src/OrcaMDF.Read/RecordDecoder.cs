@@ -38,6 +38,10 @@ namespace OrcaMDF.Read
 				if (column.IsSparse)
 					return DecodeSparse(column, sparse);
 
+				// A column added after the record was written is not in it.
+				if (record.HasNullBitmap && column.LeafNullBit > record.NullBitmapColumnCount)
+					return MissingValue(column);
+
 				if (IsNull(record, column))
 					return new ColumnValue(null, ValueStatus.Null);
 
@@ -70,6 +74,16 @@ namespace OrcaMDF.Read
 			return decoded;
 		}
 
+		// The default the column was added with, if it was added with one as a metadata-only change, else NULL. A
+		// default whose base type is not the column's is not verified.
+		private static ColumnValue MissingValue(ColumnInfo column)
+		{
+			if (column.Default != null)
+				return DecodeVariant(column.Default).Value is VariantValue value && value.BaseType == column.TypeName ? Ok(value.Value) : Unreadable();
+
+			return column.IsNullable ? new ColumnValue(null, ValueStatus.Null) : Unreadable();
+		}
+
 		// The sparse vector is the last variable-length entry, a complex column. The NULLs at the end of the other
 		// variable-length columns are left out before it, so it can sit at the index of a NULL column. A record whose
 		// last entry is the value of a column that is not sparse has no sparse value. Null if it cannot be read.
@@ -84,9 +98,11 @@ namespace OrcaMDF.Read
 			return ParseSparseVector(record.VariableLengthOffsetValues[index].ToArray());
 		}
 
+		// NULL by the null bitmap, or not in the record, as it was added after the record was written.
 		private static bool IsNull(RawPrimaryRecord record, ColumnInfo column)
 		{
-			return column.LeafNullBit > 0 && record.HasNullBitmap && record.NullBitmap[column.LeafNullBit - 1];
+			return column.LeafNullBit > 0 && record.HasNullBitmap
+				&& (column.LeafNullBit > record.NullBitmapColumnCount || record.NullBitmap[column.LeafNullBit - 1]);
 		}
 
 		// The complex column id 5, the number of values, their column ids, the end of each value from the start of

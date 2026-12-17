@@ -718,6 +718,65 @@ ALTER TABLE dbo.AlterClusteredTable REBUILD;
 ALTER TABLE dbo.AlterHeapTable REBUILD WITH (DATA_COMPRESSION = PAGE);
 GO
 
+-- dbo.AddClusteredTable and dbo.AddHeapTable: changed by ALTER TABLE after the insert and not rebuilt, so that the
+-- records of rows 1 to 100 lack the columns added after them; the updated rows hold c_added. c_default is added
+-- as a metadata-only change, its default kept in sys.sysseobjvalues. Rows 101 to 120 are inserted afterwards.
+CREATE TABLE dbo.AddClusteredTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int NOT NULL,
+	c_dropped bigint NULL,
+	c_varchar varchar(50) NOT NULL
+);
+
+CREATE TABLE dbo.AddHeapTable (
+	id int NOT NULL,
+	c_int int NOT NULL,
+	c_dropped bigint NULL,
+	c_varchar varchar(50) NOT NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.AddClusteredTable
+SELECT n, n * 29, CAST(n AS bigint) * 1000000007, 'add ' + CAST(n AS varchar(10))
+FROM numbers;
+
+INSERT INTO dbo.AddHeapTable
+SELECT * FROM dbo.AddClusteredTable ORDER BY id;
+GO
+
+ALTER TABLE dbo.AddClusteredTable ADD c_added bigint NULL;
+ALTER TABLE dbo.AddHeapTable ADD c_added bigint NULL;
+GO
+
+UPDATE dbo.AddClusteredTable SET c_added = CAST(id AS bigint) * 3000000019 WHERE id % 2 = 0;
+UPDATE dbo.AddHeapTable SET c_added = CAST(id AS bigint) * 3000000019 WHERE id % 2 = 0;
+
+ALTER TABLE dbo.AddClusteredTable DROP COLUMN c_dropped;
+ALTER TABLE dbo.AddHeapTable DROP COLUMN c_dropped;
+
+ALTER TABLE dbo.AddClusteredTable ADD c_later varchar(30) NULL;
+ALTER TABLE dbo.AddHeapTable ADD c_later varchar(30) NULL;
+
+ALTER TABLE dbo.AddClusteredTable ADD c_default int NOT NULL CONSTRAINT AddClusteredTableDefault DEFAULT 4242;
+ALTER TABLE dbo.AddHeapTable ADD c_default int NOT NULL CONSTRAINT AddHeapTableDefault DEFAULT 4242;
+GO
+
+WITH numbers AS (
+	SELECT TOP (20) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) + 100 AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.AddClusteredTable (id, c_int, c_varchar, c_added, c_later, c_default)
+SELECT n, n * 29, 'add ' + CAST(n AS varchar(10)), CAST(n AS bigint) * 3000000019, 'later ' + CAST(n AS varchar(10)), n * 7
+FROM numbers;
+
+INSERT INTO dbo.AddHeapTable (id, c_int, c_varchar, c_added, c_later, c_default)
+SELECT id, c_int, c_varchar, c_added, c_later, c_default FROM dbo.AddClusteredTable WHERE id > 100 ORDER BY id;
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

@@ -49,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(20 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(22 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,7 +77,7 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "AlterClusteredTable", "AlterHeapTable", "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
+					new[] { "AddClusteredTable", "AddHeapTable", "AlterClusteredTable", "AlterHeapTable", "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
 						"OverflowTable", "PageClusteredTable", "PageHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
 						"RowHeapTable", "SparseTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
@@ -825,6 +825,54 @@ namespace OrcaMDF.Read.Tests
 
 				Assert.AreEqual(0, read.Report.RowsFailed);
 			}
+		}
+
+		private static readonly object[] AddTableCases = FixtureFormulas.Versions
+			.SelectMany(v => FixtureFormulas.AddTables.Select(t => new object[] { v, t })).ToArray();
+
+		// The records of rows 1 to 100 lack the columns added after them: NULL for a nullable column, the default
+		// from the catalog for c_default, added NOT NULL with a default.
+		[TestCaseSource(nameof(AddTableCases))]
+		public void ReadTable_AddTables_AColumnMissingFromARecordIsNullOrItsDefault(string version, string tableName)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_int int", "c_varchar varchar(50)", "c_added bigint", "c_later varchar(30)", "c_default int" },
+					reader.Tables.Single(x => x.Name == tableName).Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable(tableName);
+				var rows = read.Rows.ToList();
+
+				CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.AddRowCount), rows.Select(x => (int)x["id"].Value));
+
+				foreach (var row in rows)
+				{
+					int n = (int)row["id"].Value;
+
+					foreach (var expected in FixtureFormulas.ExpectedAddTable(n))
+						AssertValue(expected.Value, row[expected.Key], "row " + n + ", " + expected.Key);
+				}
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		// The fixture is only a test of missing columns if the records of rows 1 to 100 lack c_default, which
+		// SQL Server added as a metadata-only change with its default in the catalog.
+		[TestCaseSource(nameof(AddTableCases))]
+		public void AddTables_OldRecordsLackTheColumnAddedWithADefault(string version, string tableName)
+		{
+			var source = new MemoryPageSource(File.ReadAllBytes(FixturePath(version)));
+			var table = new DataFileReader(source).Tables.Single(x => x.Name == tableName);
+			var column = table.Columns.Single(x => x.Name == "c_default");
+
+			int lacking = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
+				.SelectMany(page => page.Records.OfType<RawCore.Records.RawPrimaryRecord>())
+				.Count(x => x.NullBitmapColumnCount < column.LeafNullBit);
+
+			Assert.AreEqual(100, lacking);
+			Assert.IsNotNull(column.Default);
 		}
 
 		private static readonly object[] PartitionTableCases = FixtureFormulas.Versions

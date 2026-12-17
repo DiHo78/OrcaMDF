@@ -292,6 +292,34 @@ after the insert:
 The columns keep their column ids 1, 2, 4, 5 and 6; the rebuild gives them the positions 1 to 5 in the record,
 `hbcolid` in `sys.sysrscols`, whose `rscolid` is the column id.
 
+## dbo.AddClusteredTable and dbo.AddHeapTable
+
+A clustered table (primary key `id`) and a heap with the same 120 rows, changed by `ALTER TABLE` and not rebuilt,
+so that the records written before a column was added lack it:
+
+1. Created with `id int`, `c_int int` = n × 29, `c_dropped bigint NULL` = n × 1000000007 and
+   `c_varchar varchar(50)` = `add ` + n, then rows 1 to 100 inserted.
+2. `ADD c_added bigint NULL`, then `c_added` = n × 3000000019 for even n.
+3. `DROP COLUMN c_dropped`, `ADD c_later varchar(30) NULL` and
+   `ADD c_default int NOT NULL CONSTRAINT … DEFAULT 4242`.
+4. Rows 101 to 120 inserted with every column given.
+
+| Column | Type | n ≤ 100 | n > 100 |
+| --- | --- | --- | --- |
+| `id` | `int` | n | n |
+| `c_int` | `int` | n × 29 | n × 29 |
+| `c_varchar` | `varchar(50)` | `add ` + n | `add ` + n |
+| `c_added` | `bigint NULL` | n × 3000000019 when n mod 2 = 0, else NULL | n × 3000000019 |
+| `c_later` | `varchar(30) NULL` | NULL | `later ` + n |
+| `c_default` | `int` | 4242, the default | n × 7 |
+
+The records of rows 1 to 100 lack `c_later` and `c_default`: their column count, in the null bitmap, is below
+the null bit of those columns. SQL Server adds
+`c_default` as a metadata-only change and keeps its default as a `sql_variant` in `sys.sysseobjvalues`, in the
+row with `valclass` = 1, `id` = the rowset id, `subid` = the column's `hbcolid` and `valnum` = 0; the dropped column
+`c_dropped` keeps its place in the records. The test `AddTables_OldRecordsLackTheColumnAddedWithADefault` counts
+the 100 records without `c_default`.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,

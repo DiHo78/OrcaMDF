@@ -436,6 +436,30 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		/// <summary>The tables changed by ALTER TABLE ADD and not rebuilt, so that old records lack the added columns.</summary>
+		public static readonly string[] AddTables = { "AddClusteredTable", "AddHeapTable" };
+
+		public const int AddRowCount = 120;
+
+		/// <summary>
+		/// Every column of row n of dbo.AddClusteredTable and dbo.AddHeapTable; null for NULL. Rows 1 to 100 were
+		/// written before the columns were added, rows 101 to 120 after.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedAddTable(int n)
+		{
+			bool before = n <= 100;
+
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n * 29,
+				["c_varchar"] = "add " + n,
+				["c_added"] = !before || n % 2 == 0 ? n * 3000000019L : null,
+				["c_later"] = before ? null : "later " + n,
+				["c_default"] = before ? 4242 : n * 7
+			};
+		}
+
 		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>
 		public static readonly Dictionary<string, int> MultiFileTables = new()
 		{
