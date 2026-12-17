@@ -85,8 +85,14 @@ namespace OrcaMDF.Read
 		internal short LeafNullBit { get; }
 		internal byte LeafBitPosition { get; }
 
+		/// <summary>A sparse column, whose values live in the record's sparse vector.</summary>
+		internal bool IsSparse { get; }
+
+		/// <summary>The column set of the sparse columns, which is not stored.</summary>
+		internal bool IsColumnSet { get; }
+
 		internal ColumnInfo(int columnID, string name, byte systemTypeID, short maxLength, byte precision, byte scale, bool isNullable,
-			short leafOffset, short leafNullBit, byte leafBitPosition)
+			short leafOffset, short leafNullBit, byte leafBitPosition, bool isSparse = false, bool isColumnSet = false)
 		{
 			ColumnID = columnID;
 			Name = name;
@@ -98,6 +104,8 @@ namespace OrcaMDF.Read
 			LeafOffset = leafOffset;
 			LeafNullBit = leafNullBit;
 			LeafBitPosition = leafBitPosition;
+			IsSparse = isSparse;
+			IsColumnSet = isColumnSet;
 			TypeName = SystemTypes.Format(systemTypeID, maxLength, precision, scale);
 		}
 

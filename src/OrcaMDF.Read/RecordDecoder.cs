@@ -3,10 +3,12 @@ using OrcaMDF.RawCore.Records;
 using System;
 using System.Collections.Generic;
 using System.Data.SqlTypes;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Text;
+using System.Xml;
 
 namespace OrcaMDF.Read
 {
@@ -26,10 +28,17 @@ namespace OrcaMDF.Read
 			byte[] fixedData = record.FixedLengthData.ToArray();
 			var values = record.VariableLengthOffsetValues;
 			int valueCount = (values?.Count ?? 0) - (forwarded ? 1 : 0);
+			var sparse = columns.Any(x => x.IsSparse) ? SparseVector(record, columns, valueCount) : null;
 
-			return columns.Select(column =>
+			var decoded = columns.Select(column =>
 			{
-				if (column.LeafNullBit > 0 && record.HasNullBitmap && record.NullBitmap[column.LeafNullBit - 1])
+				if (column.IsColumnSet)
+					return default;
+
+				if (column.IsSparse)
+					return DecodeSparse(column, sparse);
+
+				if (IsNull(record, column))
 					return new ColumnValue(null, ValueStatus.Null);
 
 				if (column.LeafOffset > 0)
@@ -53,6 +62,148 @@ namespace OrcaMDF.Read
 
 				return DecodeVariable(column, bytes);
 			}).ToArray();
+
+			for (int i = 0; i < columns.Count; i++)
+				if (columns[i].IsColumnSet)
+					decoded[i] = ColumnSet(columns, decoded);
+
+			return decoded;
+		}
+
+		// The sparse vector is the last variable-length entry, a complex column. The NULLs at the end of the other
+		// variable-length columns are left out before it, so it can sit at the index of a NULL column. A record whose
+		// last entry is the value of a column that is not sparse has no sparse value. Null if it cannot be read.
+		private static Dictionary<int, byte[]> SparseVector(RawPrimaryRecord record, IReadOnlyList<ColumnInfo> columns, int valueCount)
+		{
+			int index = valueCount - 1;
+			var column = columns.FirstOrDefault(x => !x.IsSparse && x.LeafOffset == -(index + 1));
+
+			if (index < 0 || column != null && !IsNull(record, column) || record.VariableLengthOffsetArray[index] >= 0)
+				return new Dictionary<int, byte[]>();
+
+			return ParseSparseVector(record.VariableLengthOffsetValues[index].ToArray());
+		}
+
+		private static bool IsNull(RawPrimaryRecord record, ColumnInfo column)
+		{
+			return column.LeafNullBit > 0 && record.HasNullBitmap && record.NullBitmap[column.LeafNullBit - 1];
+		}
+
+		// The complex column id 5, the number of values, their column ids, the end of each value from the start of
+		// the vector, then the values.
+		private static Dictionary<int, byte[]> ParseSparseVector(byte[] vector)
+		{
+			if (vector.Length < 4 || BitConverter.ToInt16(vector, 0) != 5)
+				return null;
+
+			int count = BitConverter.ToInt16(vector, 2);
+			int start = 4 + 4 * count;
+
+			if (count < 0 || start > vector.Length)
+				return null;
+
+			var values = new Dictionary<int, byte[]>();
+
+			for (int i = 0; i < count; i++)
+			{
+				int columnID = BitConverter.ToInt16(vector, 4 + 2 * i);
+				int end = BitConverter.ToUInt16(vector, 4 + 2 * count + 2 * i);
+
+				if (end < start || end > vector.Length || !values.TryAdd(columnID, vector[start..end]))
+					return null;
+
+				start = end;
+			}
+
+			return values;
+		}
+
+		// Only the types the fixtures hold in a sparse vector are verified.
+		private static ColumnValue DecodeSparse(ColumnInfo column, Dictionary<int, byte[]> vector)
+		{
+			if (vector == null)
+				return Unreadable();
+
+			if (!vector.TryGetValue(column.ColumnID, out var bytes))
+				return new ColumnValue(null, ValueStatus.Null);
+
+			if (column.MaxLength == -1)
+				return new ColumnValue(null, ValueStatus.UnsupportedType);
+
+			switch (column.SystemTypeID)
+			{
+				case SystemTypes.Bit:
+					return bytes.Length == 1 && bytes[0] <= 1 ? Ok(bytes[0] == 1) : Unreadable();
+
+				case SystemTypes.Int:
+				case SystemTypes.BigInt:
+				case SystemTypes.Decimal:
+				case SystemTypes.Numeric:
+				case SystemTypes.Date:
+				case SystemTypes.DateTime2:
+					// A fixed-length value has the column's length.
+					return bytes.Length == column.MaxLength ? DecodeFixed(column, bytes) : Unreadable();
+
+				case SystemTypes.VarChar:
+				case SystemTypes.NVarChar:
+				case SystemTypes.VarBinary:
+					return bytes.Length <= column.MaxLength ? DecodeVariable(column, bytes) : Unreadable();
+
+				default:
+					return new ColumnValue(null, ValueStatus.UnsupportedType);
+			}
+		}
+
+		// The column set as SELECT gives it: an element per non-NULL sparse column, in column order, with the
+		// value as its text; NULL if there is none. Only the value types the fixtures verify are formatted.
+		private static ColumnValue ColumnSet(IReadOnlyList<ColumnInfo> columns, ColumnValue[] values)
+		{
+			var xml = new StringBuilder();
+
+			for (int i = 0; i < columns.Count; i++)
+			{
+				if (!columns[i].IsSparse || values[i].Status == ValueStatus.Null)
+					continue;
+
+				if (values[i].Status != ValueStatus.Ok)
+					return new ColumnValue(null, values[i].Status);
+
+				string name = columns[i].Name;
+				string text = ColumnSetText(columns[i], values[i].Value);
+
+				// A name that is not an XML name would be encoded, which is not verified.
+				if (text == null || XmlConvert.EncodeLocalName(name) != name)
+					return new ColumnValue(null, ValueStatus.UnsupportedType);
+
+				xml.Append('<').Append(name).Append('>').Append(text).Append("</").Append(name).Append('>');
+			}
+
+			return xml.Length == 0 ? new ColumnValue(null, ValueStatus.Null) : Ok(xml.ToString());
+		}
+
+		private static string ColumnSetText(ColumnInfo column, object value)
+		{
+			switch (column.SystemTypeID)
+			{
+				case SystemTypes.Int:
+					return ((int)value).ToString(CultureInfo.InvariantCulture);
+
+				case SystemTypes.Decimal:
+				case SystemTypes.Numeric:
+					// A decimal keeps the column's scale; a SqlDecimal too large for it is not verified.
+					return value is decimal d ? d.ToString(CultureInfo.InvariantCulture) : null;
+
+				case SystemTypes.Date:
+					return ((DateTime)value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+				case SystemTypes.VarChar:
+					// Control characters would be escaped too, which is not verified.
+					string s = (string)value;
+					return s.Any(char.IsControl) ? null : s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+				default:
+					return null;
+			}
 		}
 
 		// In a ROW- or PAGE-compressed record, the negative offset is the 1-based index into the CD array.

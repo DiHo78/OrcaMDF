@@ -227,6 +227,48 @@ sides, removes the namespace declarations and compares them with `XNode.DeepEqua
 | 6 | `varbinary(16)` | n × 1000003 as a big-endian 32-bit integer, then 0xC0 0xFF 0xEE |
 | 7 | `varchar(50)` | `variant ` + n |
 
+## dbo.SparseTable
+
+A clustered table (primary key `id`) with 200 rows, n = 1 to 200. `c_dense`, `c_label` and `c_note` are not
+sparse; the other columns are `SPARSE NULL`, and their values live in the record's sparse vector, the last
+variable-length entry. SQL Server leaves out a NULL at the end of the variable-length columns before the vector,
+so in the odd rows, where `c_note` is NULL, the vector follows `c_label`. Row 1 has no sparse value at all.
+
+| Column | Type | Value |
+| --- | --- | --- |
+| `id` | `int` | n |
+| `c_dense` | `int` | n × 11 |
+| `c_int` | `int SPARSE` | n × 1000003 − 50000000 when n mod 5 = 0, else NULL |
+| `c_bigint` | `bigint SPARSE` | n × 9000000000000007 − 450000000000000000 when n mod 7 = 0, else NULL |
+| `c_bit` | `bit SPARSE` | when n mod 4 = 0: 1 when n mod 8 = 0, else 0; else NULL |
+| `c_decimal` | `decimal(18,4) SPARSE` | n × 1234.5678 − 50000 when n mod 6 = 0, else NULL |
+| `c_datetime2` | `datetime2(7) SPARSE` | `c_datetime2` of dbo.ClusteredTable when n mod 9 = 0, else NULL |
+| `c_varchar` | `varchar(50) SPARSE` | empty string when n = 3; `sparse ` + n when n mod 3 = 0; else NULL |
+| `c_nvarchar` | `nvarchar(50) SPARSE` | `äöü€ ` + n when n mod 8 = 0, else NULL |
+| `c_varbinary` | `varbinary(16) SPARSE` | n × 1000003 as a big-endian 32-bit integer when n mod 10 = 0, else NULL |
+| `c_label` | `varchar(20)` | `dense ` + n |
+| `c_note` | `varchar(20) NULL` | `note ` + n when n mod 2 = 0, else NULL |
+
+## dbo.ColumnSetTable
+
+A clustered table (primary key `id`) with 100 rows, n = 1 to 100: four sparse columns and the column set
+`c_set xml COLUMN_SET FOR ALL_SPARSE_COLUMNS` over them. SQL Server computes the column set from the non-NULL
+sparse values and does not store it.
+
+| Column | Type | Value |
+| --- | --- | --- |
+| `id` | `int` | n |
+| `c_int` | `int SPARSE` | n × 7 − 300 when n mod 3 = 0, else NULL |
+| `c_varchar` | `varchar(50) SPARSE` | `set <` + n + `> & more` when n mod 4 = 0, else NULL |
+| `c_date` | `date SPARSE` | 2000-01-01 + n × 37 days when n mod 5 = 0, else NULL |
+| `c_decimal` | `decimal(9,2) SPARSE` | n × 12.5 when n mod 6 = 0, else NULL |
+| `c_set` | `xml` | see below |
+
+`c_set` is the XML text `SELECT` gives: for each non-NULL sparse column, in column order, `<`name`>`value`</`name`>`,
+with the value as XML text: an integer, the decimal with its 2 decimal places, the date as `yyyy-MM-dd`, the
+`varchar` with `&`, `<` and `>` escaped as `&amp;`, `&lt;` and `&gt;`. NULL when all four are NULL. Row 12, for
+example: `<c_int>-216</c_int><c_varchar>set &lt;12&gt; &amp; more</c_varchar><c_decimal>150.00</c_decimal>`.
+
 ## dbo.RcsiTable and dbo.AdrTable
 
 Clustered tables (primary key `id`) with 500 rows, n = 1 to 500: `id int`, `c_int int` and `c_varchar varchar(100)`,
