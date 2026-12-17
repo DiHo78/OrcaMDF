@@ -988,7 +988,7 @@ namespace OrcaMDF.Read.Tests
 						// id at record offset 4, c_int at 8.
 						file[page.PageID * 8192 + offset + 8] ^= 1;
 						File.WriteAllBytes(path, file);
-						return new PagePointer(page.Header.FileID, page.PageID);
+						return page.Pointer;
 					}
 
 			throw new InvalidOperationException("No record of row " + n);
@@ -1036,6 +1036,31 @@ namespace OrcaMDF.Read.Tests
 					}
 
 					Assert.Greater(read.Report.ValuesPerStatus["c_nullable"][ValueStatus.Suspect], 0);
+				}
+			});
+		}
+
+		// The page's own header is damaged: the report names the page by the pointer it was read through.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_APageWithAFlippedBitInItsFileID_NamesThePageItWasReadAs(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				var source = new MemoryPageSource(file);
+				var table = new DataFileReader(source).Tables.Single(x => x.Name == "ClusteredTable");
+				var page = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID).First();
+
+				// m_fileId at header offset 36.
+				file[page.PageID * 8192 + 36] ^= 0x04;
+				File.WriteAllBytes(path, file);
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					var read = reader.ReadTable("ClusteredTable");
+					read.Rows.ToList();
+
+					CollectionAssert.AreEqual(new[] { new PagePointer(1, page.PageID) }, read.Report.FailedPages);
 				}
 			});
 		}
