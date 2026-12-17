@@ -60,6 +60,9 @@ namespace OrcaMDF.Read
 			MissingFileIDs = DataFileIDs.Where(x => !pages.HasFile(x)).ToList();
 		}
 
+		/// <summary>
+		/// Reads a user table. A table whose catalog entry cannot be read (see <see cref="TableInfo.Error"/>) gives no rows.
+		/// </summary>
 		public TableRead ReadTable(string name)
 		{
 			var table = Tables.SingleOrDefault(x => x.Name == name);
@@ -124,6 +127,21 @@ namespace OrcaMDF.Read
 				Report.PagesRead++;
 				Report.Verified(page.Pointer, page.Verification);
 
+				// A slot array that does not fit the page fails the page, whose rows cannot be counted. A slot outside
+				// the record area fails its row; the decoders skip it.
+				if (!SlotArrayFits(page))
+				{
+					Report.Unreadable(page.Pointer);
+					continue;
+				}
+
+				int outside = page.SlotArray.Count(x => !InRecordArea(page, x));
+				if (outside > 0)
+				{
+					Report.Unreadable(page.Pointer);
+					Report.RowsFailed += outside;
+				}
+
 				var records = partition.Compression switch
 				{
 					Compression.Row => DecodeCompressed(page, partition, null),
@@ -183,6 +201,12 @@ namespace OrcaMDF.Read
 
 			foreach (short offset in page.SlotArray)
 			{
+				if (!InRecordArea(page, offset))
+				{
+					slot++;
+					continue;
+				}
+
 				// Ghost records are deleted rows. A forwarded record holds a heap row that SQL Server moved off
 				// its page; it is read through the forwarding stub left in its place.
 				switch (RecordTypeAt(page.Bytes, offset))
@@ -243,6 +267,19 @@ namespace OrcaMDF.Read
 			return decoded;
 		}
 
+		// The page header takes the first 96 bytes of a page, the slot array 2 bytes per slot at its end.
+		private const int PageHeaderSize = 96;
+
+		private static bool SlotArrayFits(DataPage page)
+		{
+			return page.Header.SlotCnt >= 0 && PageHeaderSize + 2 * page.Header.SlotCnt <= page.Bytes.Length;
+		}
+
+		private static bool InRecordArea(DataPage page, short offset)
+		{
+			return offset >= PageHeaderSize && offset < page.Bytes.Length - 2 * page.Header.SlotCnt;
+		}
+
 		// Status byte A, bits 1-3.
 		private static RecordType RecordTypeAt(byte[] page, short offset)
 		{
@@ -265,7 +302,7 @@ namespace OrcaMDF.Read
 			}
 			catch (Exception)
 			{
-				return page.SlotArray.Select(x => (ColumnValue[])null);
+				return page.SlotArray.Where(x => InRecordArea(page, x)).Select(x => (ColumnValue[])null);
 			}
 
 			return DecodeCompressed(page, partition, info);
@@ -275,7 +312,7 @@ namespace OrcaMDF.Read
 		// record, counts as failed.
 		private IEnumerable<ColumnValue[]> DecodeCompressed(DataPage page, Partition partition, CompressionInfo info)
 		{
-			foreach (short offset in page.SlotArray)
+			foreach (short offset in page.SlotArray.Where(x => InRecordArea(page, x)))
 				yield return TryDecode(() => RecordDecoder.Decode(CompressedRecord.Parse(page.Bytes, offset), partition.Columns, info));
 		}
 
@@ -299,6 +336,7 @@ namespace OrcaMDF.Read
 
 		private readonly Dictionary<string, Dictionary<ValueStatus, long>> values;
 		private readonly List<PagePointer> failedPages = new();
+		private readonly List<PagePointer> unreadablePages = new();
 
 		public long PagesRead { get; internal set; }
 
@@ -323,6 +361,13 @@ namespace OrcaMDF.Read
 
 		/// <summary>The pages read that failed their checksum.</summary>
 		public IReadOnlyList<PagePointer> FailedPages => failedPages;
+
+		/// <summary>
+		/// The pages read that cannot be parsed: a slot array that does not fit the page, or a slot that points
+		/// outside the page's records. Each such slot counts as a failed row; a page whose slot array does not
+		/// fit gives no rows and counts none.
+		/// </summary>
+		public IReadOnlyList<PagePointer> UnreadablePages => unreadablePages;
 
 		/// <summary>Always false: the engine does not apply the transaction log.</summary>
 		public bool TransactionLogApplied => false;
@@ -353,6 +398,11 @@ namespace OrcaMDF.Read
 					PagesNotVerifiable++;
 					break;
 			}
+		}
+
+		internal void Unreadable(PagePointer page)
+		{
+			unreadablePages.Add(page);
 		}
 
 		internal void Count(string columnName, ValueStatus status)
