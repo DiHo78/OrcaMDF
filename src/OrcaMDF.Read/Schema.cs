@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace OrcaMDF.Read
@@ -14,10 +15,16 @@ namespace OrcaMDF.Read
 	{
 		public int ObjectID { get; }
 		public string Name { get; }
-		/// <summary>The columns, with the record layout of the first partition.</summary>
-		public IReadOnlyList<ColumnInfo> Columns => Partitions[0].Columns;
+		/// <summary>The columns, with the record layout of the first partition; none for an unreadable table.</summary>
+		public IReadOnlyList<ColumnInfo> Columns => IsReadable ? Partitions[0].Columns : Array.Empty<ColumnInfo>();
 
-		/// <summary>The partitions in partition number order; a table that is not partitioned has one.</summary>
+		/// <summary>Why the table's catalog entry cannot be read; null for a readable table.</summary>
+		public string Error { get; }
+
+		/// <summary>Whether the table's catalog entry can be read. An unreadable table has no columns and no rows.</summary>
+		public bool IsReadable => Error == null;
+
+		/// <summary>The partitions in partition number order; a table that is not partitioned has one, an unreadable table none.</summary>
 		internal IReadOnlyList<Partition> Partitions { get; }
 
 		internal TableInfo(int objectID, string name, IReadOnlyList<Partition> partitions)
@@ -25,6 +32,14 @@ namespace OrcaMDF.Read
 			ObjectID = objectID;
 			Name = name;
 			Partitions = partitions;
+		}
+
+		internal TableInfo(int objectID, string name, string error)
+		{
+			ObjectID = objectID;
+			Name = name;
+			Partitions = Array.Empty<Partition>();
+			Error = error;
 		}
 
 		public override string ToString()

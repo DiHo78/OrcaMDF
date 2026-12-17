@@ -3,6 +3,7 @@ using OrcaMDF.RawCore.Records;
 using OrcaMDF.RawCore.Types;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace OrcaMDF.Read
@@ -162,16 +163,28 @@ namespace OrcaMDF.Read
 			foreach (var table in objects.Where(IsUserTable).OrderBy(x => (string)x["name"], StringComparer.Ordinal))
 			{
 				int objectID = (int)table["id"];
+				string name = (string)table["name"];
 
-				// A table is a heap (index id 0) or has a clustered index (index id 1). Each of its partitions is a
-				// rowset of its own; numpart is the partition number.
-				var partitions = rowsets
-					.Where(x => (int)x["idmajor"] == objectID && (int)x["idminor"] <= 1)
-					.OrderBy(x => (int)x["numpart"])
-					.Select(rowset => ReadPartition(rowset, objectID, allocUnits, inRowAllocUnits, columns, rscols, defaults))
-					.ToList();
+				// A broken catalog entry costs only its table, which is listed as unreadable.
+				try
+				{
+					// A table is a heap (index id 0) or has a clustered index (index id 1). Each of its partitions is a
+					// rowset of its own; numpart is the partition number.
+					var partitions = rowsets
+						.Where(x => (int)x["idmajor"] == objectID && (int)x["idminor"] <= 1)
+						.OrderBy(x => (int)x["numpart"])
+						.Select(rowset => ReadPartition(rowset, objectID, allocUnits, inRowAllocUnits, columns, rscols, defaults))
+						.ToList();
 
-				tables.Add(new TableInfo(objectID, (string)table["name"], partitions));
+					if (partitions.Count == 0)
+						throw new InvalidDataException("The table has no rowset in sys.sysrowsets.");
+
+					tables.Add(new TableInfo(objectID, name, partitions));
+				}
+				catch (Exception e)
+				{
+					tables.Add(new TableInfo(objectID, name, e.Message));
+				}
 			}
 
 			return (tables, dataFileIDs);
@@ -206,7 +219,8 @@ namespace OrcaMDF.Read
 						return new ColumnInfo((int)x["colid"], (string)x["name"], (byte)x["xtype"], (short)x["length"], (byte)x["prec"],
 							(byte)x["scale"], (status & 1) == 0, 0, 0, 0, isComputed: true);
 
-					var rscol = layout[(int)x["colid"]];
+					if (!layout.TryGetValue((int)x["colid"], out var rscol))
+						throw new InvalidDataException("The column with id " + x["colid"] + " has no record layout in sys.sysrscols.");
 
 					return new ColumnInfo(
 						(int)x["colid"],

@@ -1065,6 +1065,138 @@ namespace OrcaMDF.Read.Tests
 			});
 		}
 
+		// Every slot of the page points past its end, and the page passes its checksum: it cannot be parsed.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_APageThatCannotBeParsed_GivesTheOtherRowsAndNamesThePage(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				var source = new MemoryPageSource(file);
+				var table = new DataFileReader(source).Tables.Single(x => x.Name == "ClusteredTable");
+				var page = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID)
+					.First(x => x.SlotArray.Any(offset => BitConverter.ToInt32(x.Bytes, offset + 4) == 500));
+				var onPage = page.SlotArray.Select(offset => BitConverter.ToInt32(page.Bytes, offset + 4)).ToHashSet();
+
+				for (int slot = 1; slot <= page.Header.SlotCnt; slot++)
+					BitConverter.GetBytes((short)8192).CopyTo(file, page.PageID * 8192 + 8192 - slot * 2);
+				File.WriteAllBytes(path, RestoreChecksums(file));
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					var read = reader.ReadTable("ClusteredTable");
+					var rows = read.Rows.ToList();
+
+					CollectionAssert.AreEqual(new[] { page.Pointer }, read.Report.UnreadablePages);
+					CollectionAssert.IsEmpty(read.Report.FailedPages);
+					Assert.AreEqual(onPage.Count, read.Report.RowsFailed);
+					CollectionAssert.AreEquivalent(Enumerable.Range(1, FixtureFormulas.RowCount).Where(n => !onPage.Contains(n)),
+						rows.Select(x => (int)x["id"].Value));
+
+					foreach (var row in rows)
+					{
+						int n = (int)row["id"].Value;
+						var expectedRow = FixtureFormulas.Expected(n);
+						expectedRow["c_datetime2"] = FixtureFormulas.ExpectedDateTime2(n);
+						foreach (var expected in expectedRow)
+							AssertValue(expected.Value, row[expected.Key], "row " + n + ", " + expected.Key);
+					}
+				}
+			});
+		}
+
+		// A column of dbo.HeapTable in sys.syscolpars gets a column id that no sys.sysrscols row has.
+		[TestCaseSource(nameof(Versions))]
+		public void Open_ATableWithADamagedCatalogEntry_IsListedAsUnreadableAndTheOthersAreRead(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				Dictionary<string, int> rowCounts;
+				int objectID;
+
+				using (var intact = new DataFileReader(new MemoryPageSource(file)))
+				{
+					rowCounts = intact.Tables.ToDictionary(x => x.Name, x => intact.ReadTable(x.Name).Rows.Count());
+					objectID = intact.Tables.Single(x => x.Name == "HeapTable").ObjectID;
+				}
+
+				// The in-row allocation unit of sys.syscolpars (object id 41, index id 1). A row starts with its
+				// status bytes and fixed-length size, then id (int), number (smallint) and colid (int).
+				const long sysColParsAllocationUnitID = (1L << 48) | (41L << 16);
+				int damaged = 0;
+
+				for (int p = 0; p < file.Length / 8192; p++)
+				{
+					var page = new RawCore.RawPage(p, file.AsSpan(p * 8192, 8192).ToArray());
+					if (page.Header.Type != PageType.Data || Pages.AllocationUnitID(page.Header) != sysColParsAllocationUnitID)
+						continue;
+
+					foreach (short offset in page.SlotArray)
+					{
+						int at = p * 8192 + offset;
+						if (BitConverter.ToInt32(file, at + 4) == objectID && BitConverter.ToInt16(file, at + 8) == 0 && BitConverter.ToInt32(file, at + 10) == 2)
+						{
+							BitConverter.GetBytes(999).CopyTo(file, at + 10);
+							damaged++;
+						}
+					}
+				}
+
+				Assert.AreEqual(1, damaged);
+				File.WriteAllBytes(path, RestoreChecksums(file));
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					CollectionAssert.AreEqual(rowCounts.Keys, reader.Tables.Select(x => x.Name));
+
+					foreach (var table in reader.Tables)
+					{
+						if (table.Name == "HeapTable")
+						{
+							Assert.IsFalse(table.IsReadable);
+							StringAssert.Contains("column", table.Error);
+							continue;
+						}
+
+						Assert.IsTrue(table.IsReadable, table.Name);
+						Assert.IsNull(table.Error, table.Name);
+						Assert.AreEqual(rowCounts[table.Name], reader.ReadTable(table.Name).Rows.Count(), table.Name);
+					}
+
+					var heap = reader.ReadTable("HeapTable");
+					CollectionAssert.IsEmpty(heap.Rows.ToList());
+					CollectionAssert.IsEmpty(reader.Tables.Single(x => x.Name == "HeapTable").Columns);
+				}
+			});
+		}
+
+		// The page's slot count runs the slot array past the page header.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_APageWithABrokenSlotCount_NamesThePageAndGoesOn(string version)
+		{
+			WithFixtureCopy(version, path =>
+			{
+				var file = File.ReadAllBytes(path);
+				var source = new MemoryPageSource(file);
+				var table = new DataFileReader(source).Tables.Single(x => x.Name == "ClusteredTable");
+				var page = new Pages(source).DataPages(table.Partitions[0].FirstIam, table.Partitions[0].InRowAllocationUnitID).First();
+
+				// m_slotCnt at header offset 22.
+				BitConverter.GetBytes((short)0x7FFF).CopyTo(file, page.PageID * 8192 + 22);
+				File.WriteAllBytes(path, RestoreChecksums(file));
+
+				using (var reader = DataFileReader.Open(path))
+				{
+					var read = reader.ReadTable("ClusteredTable");
+					var rows = read.Rows.ToList();
+
+					CollectionAssert.AreEqual(new[] { page.Pointer }, read.Report.UnreadablePages);
+					Assert.AreEqual(FixtureFormulas.RowCount - page.SlotArray.Count(), rows.Count);
+				}
+			});
+		}
+
 		[TestCaseSource(nameof(Versions))]
 		public void ReadTable_APageWithoutTheChecksumFlag_CountsAsNotVerifiableAndKeepsItsValuesOk(string version)
 		{
