@@ -599,6 +599,70 @@ INSERT INTO dbo.PartitionHeapTable
 SELECT * FROM dbo.PartitionClusteredTable ORDER BY id;
 GO
 
+-- dbo.SparseTable: sparse columns of eight types, each NULL in most rows, between columns that are not sparse.
+-- The sparse values live in the record's sparse vector, after c_label's value; row 1 has no sparse value at all.
+CREATE TABLE dbo.SparseTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_dense int NOT NULL,
+	c_int int SPARSE NULL,
+	c_bigint bigint SPARSE NULL,
+	c_bit bit SPARSE NULL,
+	c_decimal decimal(18, 4) SPARSE NULL,
+	c_datetime2 datetime2(7) SPARSE NULL,
+	c_varchar varchar(50) SPARSE NULL,
+	c_nvarchar nvarchar(50) SPARSE NULL,
+	c_varbinary varbinary(16) SPARSE NULL,
+	c_label varchar(20) NOT NULL
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (200) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.SparseTable
+SELECT
+	n,
+	n * 11,
+	CASE WHEN n % 5 = 0 THEN n * 1000003 - 50000000 END,
+	CASE WHEN n % 7 = 0 THEN CAST(n AS bigint) * CAST(9000000000000007 AS bigint) - CAST(450000000000000000 AS bigint) END,
+	CASE WHEN n % 4 = 0 THEN CAST(CASE WHEN n % 8 = 0 THEN 1 ELSE 0 END AS bit) END,
+	CASE WHEN n % 6 = 0 THEN CAST(n * 1234.5678 - 50000 AS decimal(18, 4)) END,
+	CASE WHEN n % 9 = 0 THEN DATEADD(nanosecond, n * 1234567 % 10000000 * 100,
+		DATEADD(second, n * 37, DATEADD(day, n * 17, CAST('2000-01-01' AS datetime2(7))))) END,
+	CASE WHEN n = 3 THEN '' WHEN n % 3 = 0 THEN 'sparse ' + CAST(n AS varchar(10)) END,
+	CASE WHEN n % 8 = 0 THEN N'äöü€ ' + CAST(n AS nvarchar(10)) END,
+	CASE WHEN n % 10 = 0 THEN CAST(n * 1000003 AS varbinary(4)) END,
+	'dense ' + CAST(n AS varchar(10))
+FROM numbers;
+GO
+
+-- dbo.ColumnSetTable: sparse columns and the column set over them, which SQL Server computes from the
+-- non-NULL sparse values and does not store.
+CREATE TABLE dbo.ColumnSetTable (
+	id int NOT NULL PRIMARY KEY CLUSTERED,
+	c_int int SPARSE NULL,
+	c_varchar varchar(50) SPARSE NULL,
+	c_date date SPARSE NULL,
+	c_decimal decimal(9, 2) SPARSE NULL,
+	c_set xml COLUMN_SET FOR ALL_SPARSE_COLUMNS
+);
+GO
+
+WITH numbers AS (
+	SELECT TOP (100) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS int) AS n
+	FROM sys.all_columns
+)
+INSERT INTO dbo.ColumnSetTable (id, c_int, c_varchar, c_date, c_decimal)
+SELECT
+	n,
+	CASE WHEN n % 3 = 0 THEN n * 7 - 300 END,
+	CASE WHEN n % 4 = 0 THEN 'set <' + CAST(n AS varchar(10)) + '> & more' END,
+	CASE WHEN n % 5 = 0 THEN DATEADD(day, n * 37, CAST('2000-01-01' AS date)) END,
+	CASE WHEN n % 6 = 0 THEN CAST(n * 12.5 AS decimal(9, 2)) END
+FROM numbers;
+GO
+
 -- dbo.RcsiTable: written with READ_COMMITTED_SNAPSHOT on, so that every record carries the 14-byte
 -- versioning tag. The setting is switched on after all other tables are written, so that their records
 -- stay as they are, and off again afterwards; the records keep their tags.

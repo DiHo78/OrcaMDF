@@ -24,6 +24,10 @@ namespace OrcaMDF.Read
 		private const int SysColParsID = 41;
 		private const int SysRsColsID = 3;
 
+		// sys.syscolpars.status bits of a sparse column and of a column set.
+		private const int SparseStatus = 0x1000000;
+		private const int ColumnSetStatus = 0x2000000;
+
 		// The leading columns of the base tables, in their physical order. Only these are read.
 		private static readonly IRawType[] sysallocunits = {
 			RawType.BigInt("auid"),
@@ -166,6 +170,13 @@ namespace OrcaMDF.Read
 				.OrderBy(x => (int)x["colid"])
 				.Select(x =>
 				{
+					int status = (int)x["status"];
+
+					// The column set is not stored, so it has no layout; a sparse column has offset and null bit 0.
+					if ((status & ColumnSetStatus) != 0)
+						return new ColumnInfo((int)x["colid"], (string)x["name"], (byte)x["xtype"], (short)x["length"], (byte)x["prec"],
+							(byte)x["scale"], true, 0, 0, 0, isColumnSet: true);
+
 					var rscol = layout[(int)x["colid"]];
 
 					return new ColumnInfo(
@@ -176,10 +187,11 @@ namespace OrcaMDF.Read
 						(byte)x["prec"],
 						(byte)x["scale"],
 						// status bit 0x1 marks a NOT NULL column.
-						((int)x["status"] & 1) == 0,
+						(status & 1) == 0,
 						(short)((int)rscol["offset"] & 0xFFFF),
 						(short)((int)rscol["nullbit"] & 0xFFFF),
-						(byte)((short)rscol["bitpos"] & 0xFF));
+						(byte)((short)rscol["bitpos"] & 0xFF),
+						isSparse: (status & SparseStatus) != 0);
 				})
 				.ToList();
 

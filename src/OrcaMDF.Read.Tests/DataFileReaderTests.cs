@@ -49,7 +49,7 @@ namespace OrcaMDF.Read.Tests
 				{
 					// A second reader shares the file.
 					using (var second = DataFileReader.Open(path))
-						Assert.AreEqual(16 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
+						Assert.AreEqual(18 + FixtureFormulas.VersionedTables(version).Length, second.Tables.Count);
 
 					Assert.AreEqual(FixtureFormulas.RowCount, reader.ReadTable("HeapTable").Rows.Count());
 				}
@@ -77,9 +77,9 @@ namespace OrcaMDF.Read.Tests
 			using (var reader = DataFileReader.Open(FixturePath(version)))
 			{
 				CollectionAssert.AreEqual(
-					new[] { "ClusteredTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
+					new[] { "ClusteredTable", "ColumnSetTable", "DateTimeTable", "ForwardedTable", "GhostTable", "HeapTable", "LobTable", "LobTextPointerTable",
 						"OverflowTable", "PageClusteredTable", "PageHeapTable", "PartitionClusteredTable", "PartitionHeapTable", "RowClusteredTable",
-						"RowHeapTable", "TypesTable", "XmlVariantTable" }
+						"RowHeapTable", "SparseTable", "TypesTable", "XmlVariantTable" }
 						.Concat(FixtureFormulas.VersionedTables(version)).OrderBy(x => x, StringComparer.Ordinal),
 					reader.Tables.Select(x => x.Name));
 
@@ -741,6 +741,54 @@ namespace OrcaMDF.Read.Tests
 				foreach (var row in rows)
 					foreach (var expected in FixtureFormulas.ExpectedVersionedTable((int)row["id"].Value))
 						Assert.AreEqual(new ColumnValue(expected.Value, ValueStatus.Ok), row[expected.Key], "row " + row["id"].Value + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+			}
+		}
+
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_SparseTable_EveryValueMatchesItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_dense int", "c_int int", "c_bigint bigint", "c_bit bit", "c_decimal decimal(18,4)", "c_datetime2 datetime2(7)",
+						"c_varchar varchar(50)", "c_nvarchar nvarchar(50)", "c_varbinary varbinary(16)", "c_label varchar(20)" },
+					reader.Tables.Single(x => x.Name == "SparseTable").Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable("SparseTable");
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.SparseRowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.SparseRowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedSparseTable(n))
+						AssertValue(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
+
+				Assert.AreEqual(0, read.Report.RowsFailed);
+				Assert.AreEqual(Counts(ok: 40, nul: 160), read.Report.ValuesPerStatus["c_int"]);
+				Assert.AreEqual(Counts(ok: 50, nul: 150), read.Report.ValuesPerStatus["c_bit"]);
+			}
+		}
+
+		// The column set is not stored; the read API builds it from the sparse values.
+		[TestCaseSource(nameof(Versions))]
+		public void ReadTable_ColumnSetTable_EveryValueMatchesItsFormula(string version)
+		{
+			using (var reader = DataFileReader.Open(FixturePath(version)))
+			{
+				CollectionAssert.AreEqual(
+					new[] { "id int", "c_int int", "c_varchar varchar(50)", "c_date date", "c_decimal decimal(9,2)", "c_set xml" },
+					reader.Tables.Single(x => x.Name == "ColumnSetTable").Columns.Select(x => x.ToString()));
+
+				var read = reader.ReadTable("ColumnSetTable");
+				var rows = read.Rows.ToDictionary(x => (int)x["id"].Value);
+
+				Assert.AreEqual(FixtureFormulas.ColumnSetRowCount, rows.Count);
+
+				for (int n = 1; n <= FixtureFormulas.ColumnSetRowCount; n++)
+					foreach (var expected in FixtureFormulas.ExpectedColumnSetTable(n))
+						AssertValue(expected.Value, rows[n][expected.Key], "row " + n + ", " + expected.Key);
 
 				Assert.AreEqual(0, read.Report.RowsFailed);
 			}

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Data.SqlTypes;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 
 namespace OrcaMDF.Tests
 {
@@ -355,6 +357,62 @@ namespace OrcaMDF.Tests
 				7 => ("varchar(50)", "variant " + n),
 				_ => null
 			};
+		}
+
+		public const int SparseRowCount = 200;
+
+		/// <summary>
+		/// Every column of row n of dbo.SparseTable; null for NULL.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedSparseTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_dense"] = n * 11,
+				["c_int"] = n % 5 == 0 ? n * 1000003 - 50000000 : null,
+				["c_bigint"] = n % 7 == 0 ? n * 9000000000000007L - 450000000000000000L : null,
+				["c_bit"] = n % 4 == 0 ? n % 8 == 0 : null,
+				["c_decimal"] = n % 6 == 0 ? n * 1234.5678m - 50000 : null,
+				["c_datetime2"] = n % 9 == 0 ? ExpectedDateTime2(n) : null,
+				["c_varchar"] = n == 3 ? "" : n % 3 == 0 ? "sparse " + n : null,
+				["c_nvarchar"] = n % 8 == 0 ? "äöü€ " + n : null,
+				["c_varbinary"] = n % 10 == 0 ? BigEndian(n * 1000003) : null,
+				["c_label"] = "dense " + n
+			};
+		}
+
+		public const int ColumnSetRowCount = 100;
+
+		/// <summary>
+		/// Every column of row n of dbo.ColumnSetTable; null for NULL. c_set is the XML text SELECT gives: an
+		/// element per non-NULL sparse column, in column order, NULL if there is none.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedColumnSetTable(int n)
+		{
+			var expected = new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n % 3 == 0 ? n * 7 - 300 : null,
+				["c_varchar"] = n % 4 == 0 ? "set <" + n + "> & more" : null,
+				["c_date"] = n % 5 == 0 ? new DateTime(2000, 1, 1).AddDays(n * 37) : null,
+				["c_decimal"] = n % 6 == 0 ? new decimal(n * 1250, 0, 0, false, 2) : null
+			};
+
+			var set = new StringBuilder();
+
+			if (expected["c_int"] is int i)
+				set.Append("<c_int>" + i + "</c_int>");
+			if (expected["c_varchar"] is string s)
+				set.Append("<c_varchar>" + s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") + "</c_varchar>");
+			if (expected["c_date"] is DateTime d)
+				set.Append("<c_date>" + d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "</c_date>");
+			if (expected["c_decimal"] is decimal m)
+				set.Append("<c_decimal>" + m.ToString(CultureInfo.InvariantCulture) + "</c_decimal>");
+
+			expected["c_set"] = set.Length == 0 ? null : set.ToString();
+
+			return expected;
 		}
 
 		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>
