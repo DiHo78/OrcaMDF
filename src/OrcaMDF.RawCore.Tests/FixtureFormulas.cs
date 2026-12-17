@@ -378,7 +378,8 @@ namespace OrcaMDF.Tests
 				["c_varchar"] = n == 3 ? "" : n % 3 == 0 ? "sparse " + n : null,
 				["c_nvarchar"] = n % 8 == 0 ? "äöü€ " + n : null,
 				["c_varbinary"] = n % 10 == 0 ? BigEndian(n * 1000003) : null,
-				["c_label"] = "dense " + n
+				["c_label"] = "dense " + n,
+				["c_note"] = n % 2 == 0 ? "note " + n : null
 			};
 		}
 

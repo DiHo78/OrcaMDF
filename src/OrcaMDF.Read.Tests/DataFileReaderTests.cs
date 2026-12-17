@@ -753,7 +753,7 @@ namespace OrcaMDF.Read.Tests
 			{
 				CollectionAssert.AreEqual(
 					new[] { "id int", "c_dense int", "c_int int", "c_bigint bigint", "c_bit bit", "c_decimal decimal(18,4)", "c_datetime2 datetime2(7)",
-						"c_varchar varchar(50)", "c_nvarchar nvarchar(50)", "c_varbinary varbinary(16)", "c_label varchar(20)" },
+						"c_varchar varchar(50)", "c_nvarchar nvarchar(50)", "c_varbinary varbinary(16)", "c_label varchar(20)", "c_note varchar(20)" },
 					reader.Tables.Single(x => x.Name == "SparseTable").Columns.Select(x => x.ToString()));
 
 				var read = reader.ReadTable("SparseTable");
