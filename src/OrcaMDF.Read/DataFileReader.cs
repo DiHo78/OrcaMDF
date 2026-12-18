@@ -50,7 +50,9 @@ namespace OrcaMDF.Read
 
 		/// <summary>
 		/// Opens one uncompressed, unencrypted full backup file read-only, shared for reading. A file that is not
-		/// such a backup fails here with an <see cref="System.IO.InvalidDataException"/> that gives the reason.
+		/// a backup fails here with an <see cref="System.IO.InvalidDataException"/> that gives the reason; a compressed,
+		/// encrypted, differential or log backup, or a backup of a TDE database, with a <see cref="NotSupportedException"/>
+		/// that names its kind.
 		/// </summary>
 		public static DataFileReader OpenBackup(string path)
 		{

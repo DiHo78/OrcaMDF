@@ -13,6 +13,10 @@ namespace OrcaMDF.Read
 	/// while it runs once more at its end. A page of a data file the backup holds that it has no copy of was never
 	/// written: it reads as zeros, as it does in the data file. The backup does not give the size of the data
 	/// file, so a page past its end reads as zeros too.
+	/// A backup it cannot read fails at open with a <see cref="NotSupportedException"/> that names its kind:
+	/// a compressed or encrypted backup, which is no MTF file but starts with the magic MSSQLBAK and its flags,
+	/// a differential backup, which the MTF data set header marks, a log backup, which holds log streams and no
+	/// data stream, and a backup of a TDE database, whose pages are encrypted.
 	/// </summary>
 	public class BackupPageSource : IPageSource, IDisposable
 	{
@@ -28,10 +32,22 @@ namespace OrcaMDF.Read
 		// The data of an MQDA stream holds 2 bytes before its first page.
 		private const int DataStreamPrefix = 2;
 
+		// The attributes of an MTF data set (SSET) block follow its common header; bit 3 marks a differential backup.
+		private const int SsetAttributes = 52;
+		private const uint SsetDifferential = 0x8;
+
+		// A compressed or encrypted backup starts with the magic MSSQLBAK, a version and a flag field.
+		private const uint MssqlbakCompressed = 0x2;
+		private const uint MssqlbakEncrypted = 0x4;
+
+		// The page header flag of a page that TDE encrypted, in m_flagBits at byte 4.
+		private const ushort PageEncrypted = 0x800;
+
 		private readonly string path;
 		private readonly FileStream stream;
 		private readonly Dictionary<PagePointer, long> offsets = new();
 		private readonly HashSet<short> fileIDs = new();
+		private bool holdsLog;
 
 		public BackupPageSource(string path)
 		{
@@ -76,6 +92,17 @@ namespace OrcaMDF.Read
 		{
 			long length = stream.Length;
 
+			if (length >= 16 && Read(0, 8).AsSpan().SequenceEqual("MSSQLBAK"u8))
+			{
+				uint flags = BinaryPrimitives.ReadUInt32LittleEndian(Read(12, 4));
+				if ((flags & MssqlbakEncrypted) != 0)
+					throw NotSupported("encrypted backup");
+				if ((flags & MssqlbakCompressed) != 0)
+					throw NotSupported("compressed backup");
+
+				throw NotSupported("backup of an unknown kind (MSSQLBAK flags " + flags + ")");
+			}
+
 			if (length < BlockHeaderSize || !Read(0, 4).AsSpan().SequenceEqual("TAPE"u8))
 				throw NotABackup("it does not start with an MTF tape header");
 
@@ -100,11 +127,24 @@ namespace OrcaMDF.Read
 					continue;
 				}
 
+				if (header.AsSpan(0, 4).SequenceEqual("SSET"u8))
+				{
+					if (block + SsetAttributes + 4 > length)
+						throw NotABackup("it ends inside the data set block at " + block);
+					if ((BinaryPrimitives.ReadUInt32LittleEndian(Read(block + SsetAttributes, 4)) & SsetDifferential) != 0)
+						throw NotSupported("differential backup");
+				}
+
 				block = IndexStreams(block + firstStream, length);
 			}
 
 			if (offsets.Count == 0)
+			{
+				if (holdsLog)
+					throw NotSupported("log backup");
+
 				throw NotABackup("it holds no SQL Server data stream");
+			}
 		}
 
 		// Walks the streams of one descriptor block, up to its last, a SPAD stream; returns where the next block starts.
@@ -128,6 +168,8 @@ namespace OrcaMDF.Read
 				var id = header.AsSpan(0, 4);
 				if (id.SequenceEqual("MQDA"u8))
 					IndexPages(data, (long)dataLength);
+				if (id.SequenceEqual("MQTL"u8))
+					holdsLog = true;
 
 				position = (data + (long)dataLength + 3) & ~3L;
 
@@ -154,6 +196,9 @@ namespace OrcaMDF.Read
 				// Pages never written are all zeros, and the backup pads with pages of file id 0.
 				if (fileID > 0)
 				{
+					if ((BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4)) & PageEncrypted) != 0)
+						throw NotSupported("backup of a TDE database");
+
 					offsets[new PagePointer(fileID, pageID)] = page;
 					fileIDs.Add(fileID);
 				}
@@ -176,6 +221,11 @@ namespace OrcaMDF.Read
 			stream.ReadExactly(bytes);
 
 			return bytes;
+		}
+
+		private NotSupportedException NotSupported(string kind)
+		{
+			return new NotSupportedException(path + ": " + kind + ", not supported.");
 		}
 
 		private InvalidDataException NotABackup(string reason)

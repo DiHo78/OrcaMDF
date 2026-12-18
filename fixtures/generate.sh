@@ -32,7 +32,10 @@ esac
 # Docker and sqlcmd read it from there, so it never appears on a command line or in a file.
 MSSQL_SA_PASSWORD="Aa1!$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 28)"
 SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"
-export MSSQL_SA_PASSWORD SQLCMDPASSWORD
+# The same for the password of the throwaway master key that encrypted.sql creates and drops in the container;
+# sqlcmd reads it as the scripting variable $(ORCA_KEY_PASSWORD).
+ORCA_KEY_PASSWORD="Aa1!$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 28)"
+export MSSQL_SA_PASSWORD SQLCMDPASSWORD ORCA_KEY_PASSWORD
 
 container=""
 cleanup() {
@@ -45,7 +48,7 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM
 
 sqlcmd() {
-	docker exec -e SQLCMDPASSWORD "$container" "$sqlcmd_path" $sqlcmd_flags -S localhost -U sa -b -f 65001 "$@"
+	docker exec -e SQLCMDPASSWORD -e ORCA_KEY_PASSWORD "$container" "$sqlcmd_path" $sqlcmd_flags -S localhost -U sa -b -f 65001 "$@"
 }
 
 generate() {
@@ -70,6 +73,7 @@ generate() {
 	database OrcaFixture create.sql metadata.sql metadata.json OrcaFixture.bak OrcaFixture.mdf
 	database OrcaMultiFile create-multifile.sql metadata-multifile.sql multifile.json "" \
 		OrcaMultiFile.mdf OrcaMultiFile_second.ndf OrcaMultiFile_spread1.ndf OrcaMultiFile_spread2.ndf
+	encrypted_backups
 
 	cleanup
 	verify_backup "$version" OrcaFixture.bak metadata.json
@@ -161,17 +165,46 @@ database() {
 	if [ -n "$backup" ]; then
 		sqlcmd -Q "BACKUP DATABASE $name TO DISK = N'/var/opt/mssql/data/$backup' WITH FORMAT, INIT, NO_COMPRESSION"
 		docker cp "$container:/var/opt/mssql/data/$backup" "$out/$backup.tmp"
+		refused_backups "$name"
 	fi
 	sqlcmd -Q "ALTER DATABASE $name SET OFFLINE WITH ROLLBACK IMMEDIATE"
 
+	copy_out "$@"
+	printf '%s\n' "$metadata" >"$out/$metadataFile"
+	echo "   wrote $out/$metadataFile"
+}
+
+# Writes the backups of <name> that the reader refuses: a compressed full backup, a differential backup and a
+# log backup. The log backup needs the full recovery model and a full backup after the switch, which goes to a
+# file that is not kept; the database returns to the simple recovery model afterwards.
+# Usage: refused_backups <name>
+refused_backups() {
+	local name="$1" data=/var/opt/mssql/data
+	sqlcmd -Q "BACKUP DATABASE $name TO DISK = N'$data/${name}_compressed.bak' WITH FORMAT, INIT, COPY_ONLY, COMPRESSION"
+	sqlcmd -Q "BACKUP DATABASE $name TO DISK = N'$data/${name}_differential.bak' WITH FORMAT, INIT, NO_COMPRESSION, DIFFERENTIAL"
+	sqlcmd -Q "ALTER DATABASE $name SET RECOVERY FULL"
+	sqlcmd -Q "BACKUP DATABASE $name TO DISK = N'/tmp/${name}_logbase.bak' WITH FORMAT, INIT, NO_COMPRESSION"
+	sqlcmd -Q "BACKUP LOG $name TO DISK = N'$data/${name}_log.bak' WITH FORMAT, INIT, NO_COMPRESSION"
+	sqlcmd -Q "ALTER DATABASE $name SET RECOVERY SIMPLE"
+	copy_out "${name}_compressed.bak" "${name}_differential.bak" "${name}_log.bak"
+}
+
+# Writes an encrypted backup and a backup of a TDE database of the small database OrcaCrypt, with a master
+# key and a certificate that encrypted.sql creates and drops in the container. Neither leaves the container.
+encrypted_backups() {
+	docker exec -i "$container" sh -c "cat >/tmp/encrypted.sql" <"$here/encrypted.sql"
+	sqlcmd -i /tmp/encrypted.sql
+	copy_out OrcaCrypt_encrypted.bak OrcaCrypt_tde.bak
+}
+
+# Copies files from the container's data folder to $out.
+copy_out() {
 	local file
 	for file in "$@"; do
 		docker cp "$container:/var/opt/mssql/data/$file" "$out/$file.tmp"
 		mv "$out/$file.tmp" "$out/$file"
 		echo "   wrote $out/$file ($(wc -c <"$out/$file") bytes)"
 	done
-	printf '%s\n' "$metadata" >"$out/$metadataFile"
-	echo "   wrote $out/$metadataFile"
 }
 
 for version in "${versions[@]}"; do

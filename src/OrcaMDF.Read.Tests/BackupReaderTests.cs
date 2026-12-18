@@ -150,6 +150,67 @@ namespace OrcaMDF.Read.Tests
 			}
 		}
 
+		// The backups of each version that the reader refuses, with the reason it gives. fixtures/generate.sh
+		// writes them: the first three of OrcaFixture, the last two of the small database OrcaCrypt.
+		private static readonly (string File, string Reason)[] RefusedBackups =
+		{
+			("OrcaFixture_compressed.bak", "compressed backup, not supported"),
+			("OrcaFixture_differential.bak", "differential backup, not supported"),
+			("OrcaFixture_log.bak", "log backup, not supported"),
+			("OrcaCrypt_encrypted.bak", "encrypted backup, not supported"),
+			("OrcaCrypt_tde.bak", "backup of a TDE database, not supported")
+		};
+
+		private static readonly TestCaseData[] RefusedBackupCases = Versions
+			.SelectMany(version => RefusedBackups.Select(x => new TestCaseData(version, x.File, x.Reason)))
+			.ToArray();
+
+		[TestCaseSource(nameof(RefusedBackupCases))]
+		public void OpenBackup_RefusesABackupItCannotReadWithItsReason(string version, string file, string reason)
+		{
+			string path = FixturePath(version, file);
+			var e = Assert.Throws<NotSupportedException>(() => DataFileReader.OpenBackup(path));
+
+			Assert.AreEqual(path + ": " + reason + ".", e.Message);
+		}
+
+		// The compression check reads the magic MSSQLBAK and a flag field after it, in which 2 marks a compressed
+		// backup and 4 an encrypted one. Every version writes the same header.
+		[TestCaseSource(nameof(Versions))]
+		public void CompressedAndEncryptedBackups_StartWithTheMagicAndTheirFlags(string version)
+		{
+			var compressed = File.ReadAllBytes(FixturePath(version, "OrcaFixture_compressed.bak"))[..16];
+			var encrypted = File.ReadAllBytes(FixturePath(version, "OrcaCrypt_encrypted.bak"))[..16];
+
+			CollectionAssert.AreEqual("MSSQLBAK"u8.ToArray(), compressed[..8]);
+			Assert.AreEqual(3, BitConverter.ToUInt32(compressed, 12));
+			CollectionAssert.AreEqual("MSSQLBAK"u8.ToArray(), encrypted[..8]);
+			Assert.AreEqual(5, BitConverter.ToUInt32(encrypted, 12));
+		}
+
+		[TestCase(7u, "encrypted backup, not supported")]
+		[TestCase(1u, "backup of an unknown kind (MSSQLBAK flags 1), not supported")]
+		public void OpenBackup_RefusesAnMssqlbakHeaderByItsFlags(uint flags, string reason)
+		{
+			var bytes = new byte[4096];
+			"MSSQLBAK"u8.CopyTo(bytes);
+			BitConverter.TryWriteBytes(bytes.AsSpan(8), 2u);
+			BitConverter.TryWriteBytes(bytes.AsSpan(12), flags);
+			string path = Path.Combine(Path.GetTempPath(), "orcamdf-" + Guid.NewGuid() + ".bak");
+			File.WriteAllBytes(path, bytes);
+
+			try
+			{
+				var e = Assert.Throws<NotSupportedException>(() => DataFileReader.OpenBackup(path));
+
+				Assert.AreEqual(path + ": " + reason + ".", e.Message);
+			}
+			finally
+			{
+				File.Delete(path);
+			}
+		}
+
 		[TestCaseSource(nameof(Versions))]
 		public void OpenBackup_FailsForADataFile(string version)
 		{

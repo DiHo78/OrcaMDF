@@ -4,6 +4,10 @@ Data files written by a real SQL Server, one folder per version: `2017`, `2019`,
 Each holds two databases, taken offline after a `CHECKPOINT`: `OrcaFixture.mdf` with `metadata.json`, and the
 multi-file database `OrcaMultiFile` (see below) with `multifile.json`. `OrcaFixture.bak` is an uncompressed,
 unencrypted full backup of `OrcaFixture`, taken after the `CHECKPOINT` and before the database goes offline.
+The backups the reader refuses lie beside it: `OrcaFixture_compressed.bak` (`WITH COMPRESSION`, `COPY_ONLY`),
+`OrcaFixture_differential.bak` and `OrcaFixture_log.bak` of `OrcaFixture`, and `OrcaCrypt_encrypted.bak`
+(`WITH ENCRYPTION`) and `OrcaCrypt_tde.bak` (a TDE database) of `OrcaCrypt`, a small database of 100 rows
+that `encrypted.sql` creates, so that `OrcaFixture` stays unencrypted.
 The tests in `src/OrcaMDF.RawCore.Tests` and `src/OrcaMDF.Read.Tests` read them; they need no Docker.
 
 ## Regenerate
@@ -21,6 +25,13 @@ script and the container.
 
 `create.sql` creates the database with an 8 MB data file, the smallest the `model` database allows.
 `create-multifile.sql` creates `OrcaMultiFile` with an 8 MB primary file and three secondary files of 1 MB.
+
+The log backup needs the full recovery model and a full backup after the switch: the script switches
+`OrcaFixture` to it after the other backups, writes that full backup to a file in the container that is not
+kept, then the log backup, and switches back to the simple recovery model before the database goes offline.
+`encrypted.sql` creates a master key, whose password is generated per run like the SA password, and a
+certificate in the container's `master` database, and drops both and `OrcaCrypt` at its end. No key or
+certificate leaves the container.
 
 The script checks `OrcaFixture.bak` with `RESTORE VERIFYONLY` in a second container of the same image, started
 for this alone, and adds the output of `RESTORE HEADERONLY` and `RESTORE FILELISTONLY` to `metadata.json`.
