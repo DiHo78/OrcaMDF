@@ -74,9 +74,10 @@ generate() {
 	database OrcaMultiFile create-multifile.sql metadata-multifile.sql multifile.json "" \
 		OrcaMultiFile.mdf OrcaMultiFile_second.ndf OrcaMultiFile_spread1.ndf OrcaMultiFile_spread2.ndf
 	encrypted_backups
+	backup_sets
 
 	cleanup
-	verify_backup "$version" OrcaFixture.bak metadata.json
+	verify_backup "$version" OrcaFixture.bak OrcaSets.bak metadata.json
 }
 
 # Starts a container from the image of <version> and waits until SQL Server answers.
@@ -116,26 +117,38 @@ restore_json() {
 			| [range($names | length)] | map({($names[.]): ($values[.] | if . == "NULL" then null else . end)}) | add)'
 }
 
-# Checks the backup in $here/<version>/ with RESTORE VERIFYONLY in a container of its own, and adds
-# the output of RESTORE HEADERONLY and RESTORE FILELISTONLY to the metadata file as "backup".
-# Usage: verify_backup <version> <backup file> <metadata file>
+# Checks the backup and both sets of the two-set backup in $here/<version>/ with RESTORE VERIFYONLY in a
+# container of its own. Adds the output of RESTORE HEADERONLY and RESTORE FILELISTONLY of the backup to the
+# metadata file as "backup", and the output of RESTORE HEADERONLY of the two-set backup, one row per set, as
+# "backupSets". The two-set backup is committed gzipped, as <file>.gz: its sets are mostly empty pages, and
+# gzip makes the file about a tenth of its size. -n keeps the file name and time out of the gzip header.
+# Usage: verify_backup <version> <backup file> <two-set backup file> <metadata file>
 verify_backup() {
-	local version="$1" backup="$2" metadataFile="$3"
-	local out="$here/$version" disk="/tmp/$backup"
+	local version="$1" backup="$2" sets="$3" metadataFile="$4"
+	local out="$here/$version" disk="/tmp/$backup" setsDisk="/tmp/$sets"
 
 	start_container "orcamdf-fixture-$version-verify-$$" "$version"
 	docker exec -i "$container" sh -c "cat >$disk" <"$out/$backup.tmp"
+	docker exec -i "$container" sh -c "cat >$setsDisk" <"$out/$sets.tmp"
 	sqlcmd -Q "RESTORE VERIFYONLY FROM DISK = N'$disk'"
-	local header fileList
+	sqlcmd -Q "RESTORE VERIFYONLY FROM DISK = N'$setsDisk' WITH FILE = 1"
+	sqlcmd -Q "RESTORE VERIFYONLY FROM DISK = N'$setsDisk' WITH FILE = 2"
+	local header fileList setsHeader
 	header="$(restore_json "RESTORE HEADERONLY FROM DISK = N'$disk'")"
 	fileList="$(restore_json "RESTORE FILELISTONLY FROM DISK = N'$disk'")"
+	setsHeader="$(restore_json "RESTORE HEADERONLY FROM DISK = N'$setsDisk'")"
 	cleanup
 
-	jq -c --argjson header "$header" --argjson fileList "$fileList" \
-		'. + {backup: {headerOnly: $header, fileListOnly: $fileList}}' "$out/$metadataFile" >"$out/$metadataFile.tmp"
+	jq -c --argjson header "$header" --argjson fileList "$fileList" --argjson setsHeader "$setsHeader" \
+		'. + {backup: {headerOnly: $header, fileListOnly: $fileList}, backupSets: {headerOnly: $setsHeader}}' \
+		"$out/$metadataFile" >"$out/$metadataFile.tmp"
 	mv "$out/$metadataFile.tmp" "$out/$metadataFile"
 	mv "$out/$backup.tmp" "$out/$backup"
 	echo "   verified $out/$backup ($(wc -c <"$out/$backup") bytes)"
+	gzip -n -9 -c "$out/$sets.tmp" >"$out/$sets.gz.tmp"
+	mv "$out/$sets.gz.tmp" "$out/$sets.gz"
+	rm "$out/$sets.tmp"
+	echo "   verified $out/$sets, wrote $out/$sets.gz ($(wc -c <"$out/$sets.gz") bytes)"
 }
 
 # Creates one database in the container, writes its metadata and copies its data files to $out.
@@ -195,6 +208,13 @@ encrypted_backups() {
 	docker exec -i "$container" sh -c "cat >/tmp/encrypted.sql" <"$here/encrypted.sql"
 	sqlcmd -i /tmp/encrypted.sql
 	copy_out OrcaCrypt_encrypted.bak OrcaCrypt_tde.bak
+}
+
+# Writes OrcaSets.bak, two full backup sets of the small database OrcaSets, to $out/OrcaSets.bak.tmp.
+backup_sets() {
+	docker exec -i "$container" sh -c "cat >/tmp/sets.sql" <"$here/sets.sql"
+	sqlcmd -i /tmp/sets.sql
+	docker cp "$container:/var/opt/mssql/data/OrcaSets.bak" "$out/OrcaSets.bak.tmp"
 }
 
 # Copies files from the container's data folder to $out.
