@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates the SQL Server test fixtures in fixtures/<version>/.
 # Usage: fixtures/generate.sh [--version 2017|2019|2022|2025]
-# Needs Docker. Each version runs in its own container, which is removed afterwards.
+# Needs Docker and jq. Each version runs in its own container, which is removed afterwards.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -64,7 +64,22 @@ generate() {
 		done
 	fi
 
-	container="orcamdf-fixture-$version-$$"
+	start_container "orcamdf-fixture-$version-$$" "$version"
+
+	mkdir -p "$out"
+	database OrcaFixture create.sql metadata.sql metadata.json OrcaFixture.bak OrcaFixture.mdf
+	database OrcaMultiFile create-multifile.sql metadata-multifile.sql multifile.json "" \
+		OrcaMultiFile.mdf OrcaMultiFile_second.ndf OrcaMultiFile_spread1.ndf OrcaMultiFile_spread2.ndf
+
+	cleanup
+	verify_backup "$version" OrcaFixture.bak metadata.json
+}
+
+# Starts a container from the image of <version> and waits until SQL Server answers.
+# Usage: start_container <name> <version>
+start_container() {
+	container="$1"
+	local version="$2"
 	docker run -d --name "$container" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD "${images[$version]}" >/dev/null
 
 	if docker exec "$container" test -x /opt/mssql-tools18/bin/sqlcmd; then
@@ -85,20 +100,47 @@ generate() {
 		sleep 2
 		waited=$((waited + 2))
 	done
+}
 
-	mkdir -p "$out"
-	database OrcaFixture create.sql metadata.sql metadata.json OrcaFixture.mdf
-	database OrcaMultiFile create-multifile.sql metadata-multifile.sql multifile.json \
-		OrcaMultiFile.mdf OrcaMultiFile_second.ndf OrcaMultiFile_spread1.ndf OrcaMultiFile_spread2.ndf
+# Runs one RESTORE ... ONLY statement and prints its result set as a JSON array of objects,
+# one per row, with every value a string and NULL as null.
+restore_json() {
+	sqlcmd -W -s "$(printf '\t')" -Q "SET NOCOUNT ON; $1" | jq -R -s '
+		split("\n") | map(select(length > 0))
+		| (.[0] | split("\t")) as $names
+		| .[2:] | map(split("\t") as $values
+			| [range($names | length)] | map({($names[.]): ($values[.] | if . == "NULL" then null else . end)}) | add)'
+}
 
+# Checks the backup in $here/<version>/ with RESTORE VERIFYONLY in a container of its own, and adds
+# the output of RESTORE HEADERONLY and RESTORE FILELISTONLY to the metadata file as "backup".
+# Usage: verify_backup <version> <backup file> <metadata file>
+verify_backup() {
+	local version="$1" backup="$2" metadataFile="$3"
+	local out="$here/$version" disk="/tmp/$backup"
+
+	start_container "orcamdf-fixture-$version-verify-$$" "$version"
+	docker exec -i "$container" sh -c "cat >$disk" <"$out/$backup.tmp"
+	sqlcmd -Q "RESTORE VERIFYONLY FROM DISK = N'$disk'"
+	local header fileList
+	header="$(restore_json "RESTORE HEADERONLY FROM DISK = N'$disk'")"
+	fileList="$(restore_json "RESTORE FILELISTONLY FROM DISK = N'$disk'")"
 	cleanup
+
+	jq -c --argjson header "$header" --argjson fileList "$fileList" \
+		'. + {backup: {headerOnly: $header, fileListOnly: $fileList}}' "$out/$metadataFile" >"$out/$metadataFile.tmp"
+	mv "$out/$metadataFile.tmp" "$out/$metadataFile"
+	mv "$out/$backup.tmp" "$out/$backup"
+	echo "   verified $out/$backup ($(wc -c <"$out/$backup") bytes)"
 }
 
 # Creates one database in the container, writes its metadata and copies its data files to $out.
-# Usage: database <name> <create script> <metadata script> <metadata file> <data file>...
+# With a backup file name, it also writes an uncompressed full backup to $out/<backup file>.tmp,
+# which verify_backup checks and renames.
+# Usage: database <name> <create script> <metadata script> <metadata file> <backup file or ""> <data file>...
 database() {
-	local name="$1" create="$2" metadataScript="$3" metadataFile="$4"
-	shift 4
+	local name="$1" create="$2" metadataScript="$3" metadataFile="$4" backup="$5"
+	shift 5
 
 	# Written by the container's own user, so that sqlcmd can read them.
 	docker exec -i "$container" sh -c "cat >/tmp/$create" <"$here/$create"
@@ -116,6 +158,10 @@ database() {
 			return 1
 			;;
 	esac
+	if [ -n "$backup" ]; then
+		sqlcmd -Q "BACKUP DATABASE $name TO DISK = N'/var/opt/mssql/data/$backup' WITH FORMAT, INIT, NO_COMPRESSION"
+		docker cp "$container:/var/opt/mssql/data/$backup" "$out/$backup.tmp"
+	fi
 	sqlcmd -Q "ALTER DATABASE $name SET OFFLINE WITH ROLLBACK IMMEDIATE"
 
 	local file

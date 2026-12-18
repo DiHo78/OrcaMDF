@@ -2,7 +2,8 @@
 
 Data files written by a real SQL Server, one folder per version: `2017`, `2019`, `2022`, `2025`.
 Each holds two databases, taken offline after a `CHECKPOINT`: `OrcaFixture.mdf` with `metadata.json`, and the
-multi-file database `OrcaMultiFile` (see below) with `multifile.json`.
+multi-file database `OrcaMultiFile` (see below) with `multifile.json`. `OrcaFixture.bak` is an uncompressed,
+unencrypted full backup of `OrcaFixture`, taken after the `CHECKPOINT` and before the database goes offline.
 The tests in `src/OrcaMDF.RawCore.Tests` and `src/OrcaMDF.Read.Tests` read them; they need no Docker.
 
 ## Regenerate
@@ -12,7 +13,7 @@ fixtures/generate.sh                  # all four versions
 fixtures/generate.sh --version 2022   # one version
 ```
 
-Needs Linux and Docker with access to `mcr.microsoft.com` and its blob domain `*.data.mcr.microsoft.com`.
+Needs Linux, `jq` and Docker with access to `mcr.microsoft.com` and its blob domain `*.data.mcr.microsoft.com`.
 Each version runs in its own `mcr.microsoft.com/mssql/server` container from the image digest pinned in
 `generate.sh`, which the script removes afterwards, also when a step fails. The script talks only to that
 container, through `docker exec`. The SA password is generated per run and stays in the environment of the
@@ -20,6 +21,9 @@ script and the container.
 
 `create.sql` creates the database with an 8 MB data file, the smallest the `model` database allows.
 `create-multifile.sql` creates `OrcaMultiFile` with an 8 MB primary file and three secondary files of 1 MB.
+
+The script checks `OrcaFixture.bak` with `RESTORE VERIFYONLY` in a second container of the same image, started
+for this alone, and adds the output of `RESTORE HEADERONLY` and `RESTORE FILELISTONLY` to `metadata.json`.
 
 ## metadata.json
 
@@ -36,6 +40,11 @@ script and the container.
 - `allocationUnits`: one entry per allocation unit of each table, from `sys.allocation_units`, with
   `allocationUnitId`, `type`, `objectId`, `indexId`, `rows` and the page counts. A page belongs to an
   allocation unit when `m_indexId << 48 | m_objId << 16` from its header equals the `allocationUnitId`.
+- `backup`: the output of `RESTORE HEADERONLY` (`headerOnly`) and `RESTORE FILELISTONLY` (`fileListOnly`) on
+  `OrcaFixture.bak`, one object per result row with the column names as keys. Every value is a string as
+  `sqlcmd` prints it, NULL is `null`. `BackupType` `"1"` is a full database backup, `Compressed` `"0"` an
+  uncompressed one. The test `Header_NamesAnUncompressedFullBackupOfTheFixtureDatabase` checks both, the
+  `DatabaseName` and the `DatabaseVersion` against `databaseVersion`.
 
 ## Tables and formulas
 
