@@ -1,5 +1,7 @@
 **Fork notice:** this repository is a modified version of [OrcaMDF](https://github.com/improvedk/OrcaMDF) by Mark S. Rasmussen, changed since 2026-12-15. The git history lists every change. Statements in the first person below are the original author's. Like the original, this fork is licensed under the GNU General Public License v3.0, see `License.txt`.
 
+**Status:** not maintained since 2026-12-18. Work on this fork has stopped, and the repository is archived. The sections below describe what is built; the issues closed as not planned list what was planned and not built.
+
 This is the repository for the C# MDF file parser that I originally demoed at Miracle Open World 2011.
 
 Please note that this code is highly experimental. Lots of stuff and special cases are either not supported or outright ignored at this point. While the code is under development, it's current state is purely prototypical.
