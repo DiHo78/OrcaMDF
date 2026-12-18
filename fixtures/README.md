@@ -8,6 +8,11 @@ The backups the reader refuses lie beside it: `OrcaFixture_compressed.bak` (`WIT
 `OrcaFixture_differential.bak` and `OrcaFixture_log.bak` of `OrcaFixture`, and `OrcaCrypt_encrypted.bak`
 (`WITH ENCRYPTION`) and `OrcaCrypt_tde.bak` (a TDE database) of `OrcaCrypt`, a small database of 100 rows
 that `encrypted.sql` creates, so that `OrcaFixture` stays unencrypted.
+`OrcaSets.bak.gz` holds two full backup sets of `OrcaSets`, a small database of its own that `sets.sql`
+creates: set 1 with the rows n = 1 to 100 of `dbo.SetTable`, set 2 after the rows n = 101 to 150 are added.
+It is committed gzipped (`gzip -n -9`, without file name and time in the header): even a small database fills
+about 2.5 to 3.5 MB per set with its system tables, mostly empty pages, and gzip makes the file about a tenth
+of that, 0.6 to 0.8 MB per version. The tests unpack it to a temporary file.
 The tests in `src/OrcaMDF.RawCore.Tests` and `src/OrcaMDF.Read.Tests` read them; they need no Docker.
 
 ## Regenerate
@@ -56,6 +61,8 @@ for this alone, and adds the output of `RESTORE HEADERONLY` and `RESTORE FILELIS
   `sqlcmd` prints it, NULL is `null`. `BackupType` `"1"` is a full database backup, `Compressed` `"0"` an
   uncompressed one. The test `Header_NamesAnUncompressedFullBackupOfTheFixtureDatabase` checks both, the
   `DatabaseName` and the `DatabaseVersion` against `databaseVersion`.
+- `backupSets`: the output of `RESTORE HEADERONLY` on `OrcaSets.bak` (`headerOnly`), one object per backup set,
+  as in `backup`. The script checks each set with `RESTORE VERIFYONLY ... WITH FILE = <position>`.
 
 ## Tables and formulas
 
@@ -465,3 +472,15 @@ Three clustered tables (primary key `id`), n = 1 to the row count:
 
 SQL Server gives the extents of dbo.SpreadTable to the two files of SpreadGroup in turn: in each fixture, 24 of its
 data pages lie in file 4 and 22 in file 5.
+
+## dbo.SetTable of OrcaSets
+
+`dbo.SetTable` (clustered primary key on `id`) has the rows `n` = 1 to 100 in set 1 of `OrcaSets.bak` and
+`n` = 1 to 150 in set 2:
+
+| Column | Type | n |
+| --- | --- | --- |
+| `id` | `int` | n |
+| `c_int` | `int` | n × 7 − 500 |
+| `c_nullable` | `int NULL` | NULL when n mod 4 = 0, else n × 2 |
+| `c_varchar` | `varchar(60)` | `set row ` + n + (n mod 20) × `s` |

@@ -49,14 +49,25 @@ namespace OrcaMDF.Read
 		}
 
 		/// <summary>
-		/// Opens one uncompressed, unencrypted full backup file read-only, shared for reading. A file that is not
+		/// Lists the backup sets of a backup file, which it opens read-only, shared for reading. A file that is not a
+		/// backup fails as in <see cref="OpenBackup"/>; so do compressed and encrypted backups, whose sets cannot be read.
+		/// </summary>
+		public static IReadOnlyList<BackupSet> ListBackupSets(string path)
+		{
+			return BackupPageSource.ListSets(path);
+		}
+
+		/// <summary>
+		/// Opens one backup set of an uncompressed, unencrypted full backup file read-only, shared for reading. The set
+		/// is given by its position in <see cref="ListBackupSets"/>; a file with one set needs none, and a file with
+		/// several fails without one, with an <see cref="ArgumentException"/> that lists them. A file that is not
 		/// a backup fails here with an <see cref="System.IO.InvalidDataException"/> that gives the reason; a compressed,
 		/// encrypted, differential or log backup, or a backup of a TDE database, with a <see cref="NotSupportedException"/>
 		/// that names its kind.
 		/// </summary>
-		public static DataFileReader OpenBackup(string path)
+		public static DataFileReader OpenBackup(string path, int? set = null)
 		{
-			var source = new BackupPageSource(path);
+			var source = new BackupPageSource(path, set);
 
 			try
 			{

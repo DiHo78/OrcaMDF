@@ -508,6 +508,23 @@ namespace OrcaMDF.Tests
 			};
 		}
 
+		/// <summary>The rows of dbo.SetTable of OrcaSets in backup set 1 and in backup set 2 of OrcaSets.bak.</summary>
+		public static readonly int[] SetTableRowCounts = { 100, 150 };
+
+		/// <summary>
+		/// Every column of row n of dbo.SetTable of OrcaSets; null for NULL.
+		/// </summary>
+		public static Dictionary<string, object> ExpectedSetTable(int n)
+		{
+			return new Dictionary<string, object>
+			{
+				["id"] = n,
+				["c_int"] = n * 7 - 500,
+				["c_nullable"] = n % 4 == 0 ? null : n * 2,
+				["c_varchar"] = "set row " + n + new string('s', n % 20)
+			};
+		}
+
 		/// <summary>The tables of the multi-file fixture database OrcaMultiFile and their row counts.</summary>
 		public static readonly Dictionary<string, int> MultiFileTables = new()
 		{
