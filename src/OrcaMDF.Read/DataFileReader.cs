@@ -8,12 +8,13 @@ using System.Linq;
 namespace OrcaMDF.Read
 {
 	/// <summary>
-	/// Reads the tables of a database from its data files, without SQL Server. The files are never written.
+	/// Reads the tables of a database from its data files or from a full backup, without SQL Server. The files are never written.
 	/// </summary>
 	public class DataFileReader : IDisposable
 	{
 		private readonly Pages pages;
 		private readonly IDisposable owned;
+		private readonly string notice;
 
 		public IReadOnlyList<TableInfo> Tables { get; }
 
@@ -38,7 +39,28 @@ namespace OrcaMDF.Read
 
 			try
 			{
-				return new DataFileReader(source, source);
+				return new DataFileReader(source, source, TableReport.LogNotApplied);
+			}
+			catch
+			{
+				source.Dispose();
+				throw;
+			}
+		}
+
+		/// <summary>
+		/// Opens one uncompressed, unencrypted full backup file read-only, shared for reading. A file that is not
+		/// a backup fails here with an <see cref="System.IO.InvalidDataException"/> that gives the reason; a compressed,
+		/// encrypted, differential or log backup, or a backup of a TDE database, with a <see cref="NotSupportedException"/>
+		/// that names its kind.
+		/// </summary>
+		public static DataFileReader OpenBackup(string path)
+		{
+			var source = new BackupPageSource(path);
+
+			try
+			{
+				return new DataFileReader(source, source, TableReport.BackupLogNotApplied);
 			}
 			catch
 			{
@@ -48,12 +70,13 @@ namespace OrcaMDF.Read
 		}
 
 		public DataFileReader(IPageSource source)
-			: this(source, null)
+			: this(source, null, TableReport.LogNotApplied)
 		{ }
 
-		private DataFileReader(IPageSource source, IDisposable owned)
+		private DataFileReader(IPageSource source, IDisposable owned, string notice)
 		{
 			this.owned = owned;
+			this.notice = notice;
 			pages = new Pages(source);
 			(Tables, DataFileIDs) = Catalog.Read(pages);
 			CatalogPagesFailed = pages.Failed.ToList();
@@ -69,7 +92,7 @@ namespace OrcaMDF.Read
 			if (table == null)
 				throw new ArgumentException("No user table " + name);
 
-			return new TableRead(table, pages);
+			return new TableRead(table, pages, notice);
 		}
 
 		public void Dispose()
@@ -90,11 +113,11 @@ namespace OrcaMDF.Read
 
 		public TableReport Report { get; }
 
-		internal TableRead(TableInfo table, Pages pages)
+		internal TableRead(TableInfo table, Pages pages, string notice)
 		{
 			this.table = table;
 			this.pages = pages;
-			Report = new TableReport(table.Columns.Select(x => x.Name));
+			Report = new TableReport(table.Columns.Select(x => x.Name), notice);
 		}
 
 		public IEnumerable<Row> Rows
@@ -334,6 +357,9 @@ namespace OrcaMDF.Read
 		public const string LogNotApplied =
 			"The transaction log was not applied: the rows are read as the data file holds them, which can be transactionally inconsistent.";
 
+		public const string BackupLogNotApplied =
+			"The log part of the backup was not applied: the rows are read from the pages as the backup copied them, which can be transactionally inconsistent.";
+
 		private readonly Dictionary<string, Dictionary<ValueStatus, long>> values;
 		private readonly List<PagePointer> failedPages = new();
 		private readonly List<PagePointer> unreadablePages = new();
@@ -372,13 +398,15 @@ namespace OrcaMDF.Read
 		/// <summary>Always false: the engine does not apply the transaction log.</summary>
 		public bool TransactionLogApplied => false;
 
-		public string Notice => LogNotApplied;
+		/// <summary><see cref="LogNotApplied"/> for data files, <see cref="BackupLogNotApplied"/> for a backup.</summary>
+		public string Notice { get; }
 
 		/// <summary>Per column, the number of values per status.</summary>
 		public IReadOnlyDictionary<string, Dictionary<ValueStatus, long>> ValuesPerStatus => values;
 
-		internal TableReport(IEnumerable<string> columnNames)
+		internal TableReport(IEnumerable<string> columnNames, string notice)
 		{
+			Notice = notice;
 			values = columnNames.ToDictionary(x => x, x => Enum.GetValues<ValueStatus>().ToDictionary(s => s, s => 0L));
 		}
 
