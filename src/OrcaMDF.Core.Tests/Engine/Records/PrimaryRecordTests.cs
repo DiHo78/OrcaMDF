@@ -9,7 +9,7 @@ namespace OrcaMDF.Core.Tests.Engine.Records
 		[Test]
 		public void TestNoVarLength()
 		{
-			var a = new byte[] { 0x10, 0x00, 0x06, 0x00, 0x16, 0x33,0x01, 0x00, 0x00 };
+			var a = new byte[] { 0x10, 0x00, 0x06, 0x00, 0x16, 0x33, 0x01, 0x00, 0x00 };
 			var record = new PrimaryRecord(a, null);
 
 			Assert.IsFalse(record.IsGhostForwardedRecord);

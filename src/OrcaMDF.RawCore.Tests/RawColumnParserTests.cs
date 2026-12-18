@@ -26,7 +26,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(4,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(4, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(1, result.SystemInformationID);
 			Assert.AreEqual(databaseVersion, ((Dictionary<string, object>)result)["Database Version"]);
 			Assert.AreEqual(Convert.ToDateTime(versionDate), result.VersionDate);
@@ -131,7 +131,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(5,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(5, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(customerID, result.CustomerID);
 			Assert.AreEqual(addressID, result.AddressID);
 			Assert.AreEqual("Main Office", result.AddressType);
@@ -169,7 +169,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(17,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(17, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(680, result.ProductID);
 			Assert.AreEqual("HL Road Frame - Black, 58", result.Name);
 			Assert.AreEqual("FR-R92B-58", result.ProductNumber);
@@ -207,7 +207,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(5,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(5, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(1, result.ProductCategoryID);
 			Assert.AreEqual(null, result.ParentProductCategoryID);
 			Assert.AreEqual("Bikes", result.Name);
@@ -232,7 +232,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(4,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(4, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(3, result.ProductDescriptionID);
 			Assert.AreEqual("Chromoly steel.", result.Description);
 			Assert.AreEqual(new Guid("301eed3a-1a82-4855-99cb-2afe8290d641"), result.rowguid);
@@ -257,7 +257,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(5,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(5, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(1, result.ProductModelID);
 			Assert.AreEqual("Classic Vest", result.Name);
 			Assert.AreEqual(null, result.CatalogDescription);
@@ -283,7 +283,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(5,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(5, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(1, result.ProductModelID);
 			Assert.AreEqual(1199, result.ProductDescriptionID);
 			Assert.AreEqual("en".PadRight(6, ' '), result.Culture);
@@ -312,7 +312,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(8,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(8, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(71774, result.SalesOrderID);
 			Assert.AreEqual(110562, result.SalesOrderDetailID);
 			Assert.AreEqual(1, result.OrderQty);
@@ -356,7 +356,7 @@ namespace OrcaMDF.RawCore.Tests
 				RawType.DateTime("ModifiedDate")
 			});
 
-			Assert.AreEqual(20,  ((Dictionary<string, object>)result).Count);
+			Assert.AreEqual(20, ((Dictionary<string, object>)result).Count);
 			Assert.AreEqual(71774, result.SalesOrderID);
 			Assert.AreEqual(1, result.RevisionNumber);
 			Assert.AreEqual(Convert.ToDateTime("2004-06-01"), result.OrderDate);

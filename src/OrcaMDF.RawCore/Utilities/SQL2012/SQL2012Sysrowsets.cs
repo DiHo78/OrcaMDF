@@ -60,7 +60,8 @@ namespace OrcaMDF.RawCore.Utilities.SQL2012
 
 		public static SQL2012Sysrowsets Row(dynamic obj)
 		{
-			return new SQL2012Sysrowsets {
+			return new SQL2012Sysrowsets
+			{
 				rowsetid = obj.rowsetid,
 				ownertype = obj.ownertype,
 				idmajor = obj.idmajor,

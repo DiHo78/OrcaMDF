@@ -21,7 +21,7 @@ namespace OrcaMDF.Core.Engine.Pages
 				if (ExtentMap[i] != currentStatus)
 				{
 					sb.AppendLine(currentRangeStartPageID + " - " + (currentRangeStartPageID + (i - currentRangeStartMapIndex - 1) * 8) + ": " + (currentStatus ? "ALLOCATED" : "NOT ALLOCATED"));
-					
+
 					// Start new range
 					currentRangeStartPageID = currentRangeStartPageID + (i - currentRangeStartMapIndex) * 8;
 					currentRangeStartMapIndex = i;

@@ -12,9 +12,10 @@ using OrcaMDF.Core.Tests.SqlServerVersion;
 namespace OrcaMDF.Core.Tests
 {
 	[TestFixture]
+	[Category("SqlServer")]
 	public abstract class SqlServerSystemTestBase
 	{
-		private readonly Dictionary<DatabaseVersion, string[]> databaseFiles = new Dictionary<DatabaseVersion,string[]>();
+		private readonly Dictionary<DatabaseVersion, string[]> databaseFiles = new Dictionary<DatabaseVersion, string[]>();
 		private readonly string databaseBaseName = Guid.NewGuid().ToString();
 
 		protected string DataFileRootPath = ConfigurationManager.AppSettings["TestTempPath"];
@@ -130,11 +131,11 @@ namespace OrcaMDF.Core.Tests
 			cmd.ExecuteNonQuery();
 		}
 
-		[TestFixtureTearDown]
+		[OneTimeTearDown]
 		public void TearDown()
 		{
 			// Delete all collateral files resulting from running this test
-			foreach(var version in databaseFiles.Keys)
+			foreach (var version in databaseFiles.Keys)
 			{
 				var files = databaseFiles[version];
 
@@ -142,7 +143,7 @@ namespace OrcaMDF.Core.Tests
 				File.Delete(files[0].Replace("_0.mdf", ".ldf"));
 
 				// Delete data file(s)
-				foreach(var file in files)
+				foreach (var file in files)
 					File.Delete(file);
 			}
 		}

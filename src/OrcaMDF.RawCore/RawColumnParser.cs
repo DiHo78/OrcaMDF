@@ -55,7 +55,7 @@ namespace OrcaMDF.RawCore
 				schema
 			);
 		}
-		
+
 		public static dynamic Parse(byte[] fixedLengthData, byte[][] variableLengthData, byte[] nullBitmapBytes, IEnumerable<IRawType> schema)
 		{
 			var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);

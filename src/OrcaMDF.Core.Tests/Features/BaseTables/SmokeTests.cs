@@ -10,7 +10,8 @@ namespace OrcaMDF.Core.Tests.Features.BaseTables
 		[SqlServerTest]
 		public void Sysobjvalues(DatabaseVersion version)
 		{
-			RunDatabaseTest(version, db => {
+			RunDatabaseTest(version, db =>
+			{
 				var row = db.BaseTables.sysobjvalues.First();
 				TestHelper.GetAllPublicProperties(row);
 			});
@@ -19,7 +20,8 @@ namespace OrcaMDF.Core.Tests.Features.BaseTables
 		[SqlServerTest]
 		public void Sysowners(DatabaseVersion version)
 		{
-			RunDatabaseTest(version, db => {
+			RunDatabaseTest(version, db =>
+			{
 				var row = db.BaseTables.sysowners.First();
 				TestHelper.GetAllPublicProperties(row);
 			});

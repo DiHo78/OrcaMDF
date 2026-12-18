@@ -50,7 +50,7 @@ namespace OrcaMDF.Core.Engine
 			while (loc != PagePointer.Zero)
 			{
 				var recordParser = RecordEntityParser.CreateEntityParserForPage(loc, compression, Database);
-				
+
 				foreach (var dr in recordParser.GetEntities(schema))
 					yield return dr;
 
@@ -88,7 +88,7 @@ namespace OrcaMDF.Core.Engine
 				.Where(p => p.PartitionID == partitionID && p.PartitionNumber == partitionNumber)
 				.SingleOrDefault();
 
-			if(partition == null)
+			if (partition == null)
 				throw new ArgumentException("Partition (" + partitionID + "." + partitionNumber + " does not exist.");
 
 			// Get allocation unit for in-row data
@@ -104,7 +104,7 @@ namespace OrcaMDF.Core.Engine
 			var compression = new CompressionContext((CompressionLevel)partition.DataCompression, MetaData.PartitionHasVardecimalColumns(partition.PartitionID));
 
 			// Heap tables won't have root pages, thus we can check whether a root page is defined for the HOBT allocation unit
-			if(au.RootPage != PagePointer.Zero)
+			if (au.RootPage != PagePointer.Zero)
 			{
 				// Index
 				foreach (var row in ScanLinkedDataPages(au.FirstPage, schema, compression))
@@ -137,7 +137,7 @@ namespace OrcaMDF.Core.Engine
 				var iamPage = Database.GetIamPage(loc);
 
 				// Create an array with all of the header slot pointers
-				var iamPageSlots = new []
+				var iamPageSlots = new[]
 					{
 						iamPage.Slot0,
 						iamPage.Slot1,
@@ -163,13 +163,13 @@ namespace OrcaMDF.Core.Engine
 				{
 					// Get PFS page that tracks this extent
 					var pfs = Database.GetPfsPage(PfsPage.GetPfsPointerForPage(extent.StartPage));
-					
+
 					foreach (var pageLoc in extent.GetPagePointers())
 					{
 						// Check if page is allocated according to PFS page
 						var pfsDescription = pfs.GetPageDescription(pageLoc.PageID);
 
-						if(!pfsDescription.IsAllocated)
+						if (!pfsDescription.IsAllocated)
 							continue;
 
 						var recordParser = RecordEntityParser.CreateEntityParserForPage(pageLoc, compression, Database);

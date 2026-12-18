@@ -13,7 +13,7 @@ namespace OrcaMDF.Core.Tests.SqlServerVersion
 			{
 				foreach (var value in Enum.GetValues(typeof(DatabaseVersion)))
 				{
-					if(ConfigurationManager.ConnectionStrings[value.ToString()] != null)
+					if (ConfigurationManager.ConnectionStrings[value.ToString()] != null)
 						yield return new TestCaseData(value).SetCategory(value.ToString());
 				}
 			}

@@ -3,7 +3,7 @@
 	public class RawBinary : RawType, IRawFixedLengthType
 	{
 		public short Length { get; private set; }
-		
+
 		public RawBinary(string name, short length) : base(name)
 		{
 			Length = length;

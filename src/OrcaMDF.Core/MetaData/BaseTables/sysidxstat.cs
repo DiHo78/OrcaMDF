@@ -3,8 +3,8 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 	internal class sysidxstat : Row
 	{
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("id", "int"),
+			{
+				new DataColumn("id", "int"),
 				new DataColumn("indid", "int"),
 				new DataColumn("name", "sysname", true),
 				new DataColumn("status", "int"),
@@ -15,7 +15,7 @@ namespace OrcaMDF.Core.MetaData.BaseTables
 				new DataColumn("dataspace", "int"),
 				new DataColumn("lobds", "int"),
 				new DataColumn("rowset", "bigint")
-		    });
+			});
 
 		public sysidxstat() : base(schema)
 		{ }

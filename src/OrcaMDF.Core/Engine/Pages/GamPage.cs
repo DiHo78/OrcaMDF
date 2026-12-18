@@ -21,7 +21,7 @@ namespace OrcaMDF.Core.Engine.Pages
 				if (ExtentMap[i] != currentStatus)
 				{
 					sb.AppendLine(currentRangeStartPageID + " - " + (currentRangeStartPageID + (i - currentRangeStartMapIndex - 1) * 8) + ": " + (currentStatus ? "NOT ALLOCATED" : "ALLOCATED"));
-					
+
 					// Start new range
 					currentRangeStartPageID = currentRangeStartPageID + (i - currentRangeStartMapIndex) * 8;
 					currentRangeStartMapIndex = i;
@@ -33,7 +33,7 @@ namespace OrcaMDF.Core.Engine.Pages
 
 			return sb.ToString();
 		}
-		
+
 		public static PagePointer GetGamPointerForPage(PagePointer loc)
 		{
 			// First gam page is at index 2 and every 511232 pages hereafter

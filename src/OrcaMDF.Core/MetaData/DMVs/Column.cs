@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_Column";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("ObjectID", "int"),
+			{
+				new DataColumn("ObjectID", "int"),
 				new DataColumn("Name", "sysname", true),
 				new DataColumn("ColumnID", "int"),
 				new DataColumn("SystemTypeID", "tinyint"),
@@ -36,7 +36,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("RuleObjectID", "int"),
 				new DataColumn("IsSparse", "bit", true),
 				new DataColumn("IsColumnSet", "bit", true)
-		    });
+			});
 
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
 		public string Name { get { return Field<string>("Name"); } private set { this["Name"] = value; } }
@@ -77,34 +77,34 @@ namespace OrcaMDF.Core.MetaData.DMVs
 			if (!db.ObjectCache.ContainsKey(CACHE_KEY))
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.syscolpars
-				    .Where(c => c.number == 0)
-				    .Select(c => new Column
-				        {
-				            ObjectID = c.id,
-				            Name = c.name,
-				            ColumnID = c.colid,
-				            SystemTypeID = c.xtype,
-				            UserTypeID = c.utype,
-				            MaxLength = c.length,
-				            Precision = c.prec,
-				            Scale = c.scale,
-				            XmlCollectionID = c.xmlns,
-				            DefaultObjectID = c.dflt,
-				            RuleObjectID = c.chk,
-				            IsNullable = Convert.ToBoolean(1 - (c.status & 1)),
-				            IsAnsiPadded = Convert.ToBoolean(c.status & 2),
-				            IsRowGuidCol = Convert.ToBoolean(c.status & 8),
-				            IsIdentity = Convert.ToBoolean(c.status & 4),
-				            IsComputed = Convert.ToBoolean(c.status & 16),
-				            IsFilestream = Convert.ToBoolean(c.status & 32),
-				            IsReplicated = Convert.ToBoolean(c.status & 0x020000),
-				            IsNonSqlSubscribed = Convert.ToBoolean(c.status & 0x040000),
-				            IsMergePublished = Convert.ToBoolean(c.status & 0x080000),
-				            IsDtsReplicated = Convert.ToBoolean(c.status & 0x100000),
-				            IsXmlDocument = Convert.ToBoolean(c.status & 2048),
-				            IsSparse = Convert.ToBoolean(c.status & 0x1000000),
-				            IsColumnSet = Convert.ToBoolean(c.status & 0x2000000)
-				        })
+					.Where(c => c.number == 0)
+					.Select(c => new Column
+					{
+						ObjectID = c.id,
+						Name = c.name,
+						ColumnID = c.colid,
+						SystemTypeID = c.xtype,
+						UserTypeID = c.utype,
+						MaxLength = c.length,
+						Precision = c.prec,
+						Scale = c.scale,
+						XmlCollectionID = c.xmlns,
+						DefaultObjectID = c.dflt,
+						RuleObjectID = c.chk,
+						IsNullable = Convert.ToBoolean(1 - (c.status & 1)),
+						IsAnsiPadded = Convert.ToBoolean(c.status & 2),
+						IsRowGuidCol = Convert.ToBoolean(c.status & 8),
+						IsIdentity = Convert.ToBoolean(c.status & 4),
+						IsComputed = Convert.ToBoolean(c.status & 16),
+						IsFilestream = Convert.ToBoolean(c.status & 32),
+						IsReplicated = Convert.ToBoolean(c.status & 0x020000),
+						IsNonSqlSubscribed = Convert.ToBoolean(c.status & 0x040000),
+						IsMergePublished = Convert.ToBoolean(c.status & 0x080000),
+						IsDtsReplicated = Convert.ToBoolean(c.status & 0x100000),
+						IsXmlDocument = Convert.ToBoolean(c.status & 2048),
+						IsSparse = Convert.ToBoolean(c.status & 0x1000000),
+						IsColumnSet = Convert.ToBoolean(c.status & 0x2000000)
+					})
 					.ToList();
 			}
 

@@ -8,11 +8,11 @@ namespace OrcaMDF.Core.Tests.Engine.Records.CompressedRecordParserTests
 	[TestFixture]
 	public class DateCompressionTests
 	{
-		 [Test]
-		 public void Datetime()
-		 {
+		[Test]
+		public void Datetime()
+		{
 			CompressedRecord parser;
-			
+
 			// 2012-01-29 23:57:42.997
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011880 9FE7018A E173"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
@@ -62,6 +62,6 @@ namespace OrcaMDF.Core.Tests.Engine.Records.CompressedRecordParserTests
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("0101177E 94012EB9 69"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(6, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-		 }
+		}
 	}
 }

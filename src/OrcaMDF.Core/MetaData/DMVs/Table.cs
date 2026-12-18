@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_Table";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("Name", "sysname"),
+			{
+				new DataColumn("Name", "sysname"),
 				new DataColumn("ObjectID", "int"),
 				new DataColumn("PrincipalID", "int", true),
 				new DataColumn("SchemaID", "int"),
@@ -38,7 +38,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("IsTrackedByCdc", "bit", true),
 				new DataColumn("LockEscalation", "tinyint", true),
 				new DataColumn("LockEscalationDesc", "nvarchar", true)
-		    });
+			});
 
 		public string Name { get { return Field<string>("Name"); } private set { this["Name"] = value; } }
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
@@ -83,47 +83,47 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				db.ObjectCache[CACHE_KEY] = db.Dmvs.ObjectsDollar
 					.Where(o => o.Type == "U")
 					.Select(o => new Table
-					    {
-					        Name = o.Name,
-					        ObjectID = o.ObjectID,
-					        PrincipalID = o.PrincipalID,
-					        SchemaID = o.SchemaID,
-					        ParentObjectID = o.ParentObjectID,
-					        Type = o.Type,
-					        TypeDesc = o.TypeDesc,
-					        CreateDate = o.CreateDate,
-					        ModifyDate = o.ModifyDate,
-					        IsMSShipped = o.IsMSShipped,
-					        IsPublished = o.IsPublished,
-					        IsSchemaPublished = o.IsSchemaPublished,
-					        LobDataSpaceID = db.BaseTables.sysidxstats
-					            .Where(lob => lob.id == o.ObjectID && lob.indid <= 1)
-					            .Select(lob => (int?)lob.lobds)
-					            .SingleOrDefault(),
-					        FilestreamDataSpaceID = db.BaseTables.syssingleobjrefs
-					            .Where(rfs => rfs.depid == o.ObjectID && rfs.@class == 42 && rfs.depsubid == 0)
-					            .Select(rfs => (int?)rfs.indepid)
-					            .SingleOrDefault(),
-					        MaxColumnIDUsed = o.Property,
-					        LockOnBulkLoad = o.LockOnBulkLoad,
-					        UsesAnsiNulls = o.UsesAnsiNulls,
-					        IsReplicated = o.IsReplicated,
-					        HasReplicationFilter = o.HasReplicationFilter,
-					        IsMergePublished = o.IsMergePublished,
-					        IsSyncTranSubscribed = o.IsSyncTranSubscribed,
-					        HasUncheckedAssemblyData = o.HasUncheckedAssemblyData,
-					        TextInRowLimit = db.BaseTables.sysidxstats
-					            .Where(lob => lob.id == o.ObjectID && lob.indid <= 1)
-					            .Select(lob => (int?)lob.intprop)
-					            .SingleOrDefault(),
-					        LargeValueTypesOutOfRow = o.LargeValueTypesOutOfRow,
-					        IsTrackedByCdc = o.IsTrackedByCdc,
-					        LockEscalation = o.LockEscalationOption,
-					        LockEscalationDesc = db.BaseTables.syspalvalues
-					            .Where(ts => ts.@class == "LEOP" && ts.value == o.LockEscalationOption)
-					            .Select(ts => ts.name)
-					            .Single()
-					    })
+					{
+						Name = o.Name,
+						ObjectID = o.ObjectID,
+						PrincipalID = o.PrincipalID,
+						SchemaID = o.SchemaID,
+						ParentObjectID = o.ParentObjectID,
+						Type = o.Type,
+						TypeDesc = o.TypeDesc,
+						CreateDate = o.CreateDate,
+						ModifyDate = o.ModifyDate,
+						IsMSShipped = o.IsMSShipped,
+						IsPublished = o.IsPublished,
+						IsSchemaPublished = o.IsSchemaPublished,
+						LobDataSpaceID = db.BaseTables.sysidxstats
+								.Where(lob => lob.id == o.ObjectID && lob.indid <= 1)
+								.Select(lob => (int?)lob.lobds)
+								.SingleOrDefault(),
+						FilestreamDataSpaceID = db.BaseTables.syssingleobjrefs
+								.Where(rfs => rfs.depid == o.ObjectID && rfs.@class == 42 && rfs.depsubid == 0)
+								.Select(rfs => (int?)rfs.indepid)
+								.SingleOrDefault(),
+						MaxColumnIDUsed = o.Property,
+						LockOnBulkLoad = o.LockOnBulkLoad,
+						UsesAnsiNulls = o.UsesAnsiNulls,
+						IsReplicated = o.IsReplicated,
+						HasReplicationFilter = o.HasReplicationFilter,
+						IsMergePublished = o.IsMergePublished,
+						IsSyncTranSubscribed = o.IsSyncTranSubscribed,
+						HasUncheckedAssemblyData = o.HasUncheckedAssemblyData,
+						TextInRowLimit = db.BaseTables.sysidxstats
+								.Where(lob => lob.id == o.ObjectID && lob.indid <= 1)
+								.Select(lob => (int?)lob.intprop)
+								.SingleOrDefault(),
+						LargeValueTypesOutOfRow = o.LargeValueTypesOutOfRow,
+						IsTrackedByCdc = o.IsTrackedByCdc,
+						LockEscalation = o.LockEscalationOption,
+						LockEscalationDesc = db.BaseTables.syspalvalues
+								.Where(ts => ts.@class == "LEOP" && ts.value == o.LockEscalationOption)
+								.Select(ts => ts.name)
+								.Single()
+					})
 					.ToList();
 			}
 

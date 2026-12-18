@@ -12,27 +12,27 @@ namespace OrcaMDF.Core.Tests.Engine.Records.CompressedRecordParserTests
 		public void TinyInt()
 		{
 			CompressedRecord parser;
-			
+
 			// 1
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011201 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 127
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("0101127f 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 128
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011280 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 255
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("010112ff 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// NULL
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011084 00000000 a8"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
@@ -43,17 +43,17 @@ namespace OrcaMDF.Core.Tests.Engine.Records.CompressedRecordParserTests
 		public void SmallInt()
 		{
 			CompressedRecord parser;
-			
+
 			// NULL
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011083 00000000 a8"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(null, parser.GetPhysicalColumnBytes(0));
-			
+
 			// 1
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011281 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// -1
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("0101127f 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
@@ -63,22 +63,22 @@ namespace OrcaMDF.Core.Tests.Engine.Records.CompressedRecordParserTests
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("0101137f 7e000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(2, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 127
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("010112ff 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 128
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011380 80000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(2, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 255
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011380 ff000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(2, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// -32768
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011300 00000000 00"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
@@ -89,22 +89,22 @@ namespace OrcaMDF.Core.Tests.Engine.Records.CompressedRecordParserTests
 		public void Int()
 		{
 			CompressedRecord parser;
-			
+
 			// 127
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("010112ff 00000000 10"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(1, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 128
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011380 80000000 10"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(2, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 32767
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("010113ff ff000000 10"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);
 			Assert.AreEqual(2, parser.GetPhysicalColumnBytes(0).GetBytes().Count());
-			
+
 			// 32768
 			parser = new CompressedRecord(TestHelper.GetBytesFromByteString("01011480 80000000 10"), null);
 			Assert.AreEqual(1, parser.NumberOfColumns);

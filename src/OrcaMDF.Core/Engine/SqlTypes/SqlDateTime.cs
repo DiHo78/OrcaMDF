@@ -4,7 +4,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 {
 	public class SqlDateTime : SqlTypeBase
 	{
-		private const double CLOCK_TICK_MS = 10d/3d;
+		private const double CLOCK_TICK_MS = 10d / 3d;
 
 		public SqlDateTime(CompressionContext compression)
 			: base(compression)
@@ -40,7 +40,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 							value[value.Length - 3],
 							value[value.Length - 4]
 						};
-					date = date.AddMilliseconds(BitConverter.ToUInt32(timeBytes, 0) * CLOCK_TICK_MS);
+					date = date.AddMilliseconds(Math.Round(BitConverter.ToUInt32(timeBytes, 0) * CLOCK_TICK_MS, MidpointRounding.AwayFromZero));
 
 					// Add days
 					switch (value.Length)
@@ -68,19 +68,19 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 					switch (value.Length)
 					{
 						case 1:
-							date = date.AddMilliseconds(value[0] * CLOCK_TICK_MS);
+							date = date.AddMilliseconds(Math.Round(value[0] * CLOCK_TICK_MS, MidpointRounding.AwayFromZero));
 							break;
 
 						case 2:
-							date = date.AddMilliseconds((-32768 + BitConverter.ToUInt16(new[] { value[1], value[0] }, 0)) * CLOCK_TICK_MS);
+							date = date.AddMilliseconds(Math.Round((-32768 + BitConverter.ToUInt16(new[] { value[1], value[0] }, 0)) * CLOCK_TICK_MS, MidpointRounding.AwayFromZero));
 							break;
 
 						case 3:
-							date = date.AddMilliseconds((-8388608 + BitConverter.ToUInt32(new byte[] { value[2], value[1], value[0], 0 }, 0)) * CLOCK_TICK_MS);
+							date = date.AddMilliseconds(Math.Round((-8388608 + BitConverter.ToUInt32(new byte[] { value[2], value[1], value[0], 0 }, 0)) * CLOCK_TICK_MS, MidpointRounding.AwayFromZero));
 							break;
 
 						case 4:
-							date = date.AddMilliseconds((-2147483648 + BitConverter.ToUInt32(new[] { value[3], value[2], value[1], value[0] }, 0)) * CLOCK_TICK_MS);
+							date = date.AddMilliseconds(Math.Round((-2147483648 + BitConverter.ToUInt32(new[] { value[3], value[2], value[1], value[0] }, 0)) * CLOCK_TICK_MS, MidpointRounding.AwayFromZero));
 							break;
 					}
 				}
@@ -95,7 +95,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 				int time = BitConverter.ToInt32(value, 0);
 				int date = BitConverter.ToInt32(value, 4);
 
-				return new DateTime(1900, 1, 1).AddMilliseconds(time * CLOCK_TICK_MS).AddDays(date);
+				return new DateTime(1900, 1, 1).AddMilliseconds(Math.Round(time * CLOCK_TICK_MS, MidpointRounding.AwayFromZero)).AddDays(date);
 			}
 		}
 	}

@@ -19,10 +19,10 @@ namespace OrcaMDF.Core.Engine.Pages.PFS
 		{
 			pageDescriptions = new Dictionary<int, PfsPageByte>();
 			int pageID = Header.Pointer.PageID == 1 ? 0 : Header.Pointer.PageID;
-			
+
 			// Skip first 4
 			// TODO: Should treat this as the record it is, instead of misusing RawBody
-			foreach(byte pageByte in RawBody.Skip(4).Take(8088))
+			foreach (byte pageByte in RawBody.Skip(4).Take(8088))
 			{
 				var pfsPageDescription = new PfsPageByte(pageByte, pageID);
 				pageDescriptions.Add(pageID++, pfsPageDescription);
@@ -48,7 +48,7 @@ namespace OrcaMDF.Core.Engine.Pages.PFS
 			var sb = new StringBuilder();
 			sb.AppendLine("PageID\tStatus");
 
-			foreach(var dsc in pageDescriptions.Values)
+			foreach (var dsc in pageDescriptions.Values)
 				sb.AppendLine(dsc.PageID + "\t" + (dsc.IsAllocated ? "ALLOCATED\t" : "NOT ALLOCATED\t") + (dsc.Fullness + "\t") + (dsc.IsIAMPage ? "IAM\t" : "\t") + (dsc.FromMixedExtent ? "MIXED EXT\t" : "\t\t") + (dsc.ContainsGhostRecords ? "GHOSTS\t" : "\t"));
 
 			return sb.ToString();

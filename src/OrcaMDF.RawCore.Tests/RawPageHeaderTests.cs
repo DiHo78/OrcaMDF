@@ -34,7 +34,7 @@ namespace OrcaMDF.RawCore.Tests
 			Assert.AreEqual(0, header.PreviousPageID);
 			Assert.AreEqual(118, header.PageID);
 			Assert.AreEqual(1, header.FileID);
-			Assert.AreEqual(new [] { 0xDA, 0xC1, 0x11, 0x61 }, header.Checksum.ToArray());
+			Assert.AreEqual(new[] { 0xDA, 0xC1, 0x11, 0x61 }, header.Checksum.ToArray());
 		}
 
 		[Test]
@@ -66,7 +66,7 @@ namespace OrcaMDF.RawCore.Tests
 			Assert.AreEqual(0, header.PreviousPageID);
 			Assert.AreEqual(187, header.PageID);
 			Assert.AreEqual(1, header.FileID);
-			Assert.AreEqual(new [] { 0xCA, 0x80, 0x15, 0xFC }, header.Checksum.ToArray());
+			Assert.AreEqual(new[] { 0xCA, 0x80, 0x15, 0xFC }, header.Checksum.ToArray());
 		}
 
 		[Test]
@@ -98,7 +98,7 @@ namespace OrcaMDF.RawCore.Tests
 			Assert.AreEqual(0, header.PreviousPageID);
 			Assert.AreEqual(184, header.PageID);
 			Assert.AreEqual(1, header.FileID);
-			Assert.AreEqual(new [] { 0xC8, 0x00, 0xBD, 0xBD }, header.Checksum.ToArray());
+			Assert.AreEqual(new[] { 0xC8, 0x00, 0xBD, 0xBD }, header.Checksum.ToArray());
 		}
 
 		[Test]
@@ -130,7 +130,7 @@ namespace OrcaMDF.RawCore.Tests
 			Assert.AreEqual(0, header.PreviousPageID);
 			Assert.AreEqual(187, header.PageID);
 			Assert.AreEqual(1, header.FileID);
-			Assert.AreEqual(new [] { 0xC2, 0x00, 0xB4, 0x7D }, header.Checksum.ToArray());
+			Assert.AreEqual(new[] { 0xC2, 0x00, 0xB4, 0x7D }, header.Checksum.ToArray());
 		}
 	}
 }

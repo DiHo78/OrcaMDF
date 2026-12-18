@@ -16,7 +16,7 @@ namespace OrcaMDF.Core.Engine.Records.LobStructures
 			else
 				throw new InvalidLobStructureType(type);
 
-			switch(lobType)
+			switch (lobType)
 			{
 				case LobStructureType.SMALL_ROOT:
 					return new SmallRoot(bytes, database);

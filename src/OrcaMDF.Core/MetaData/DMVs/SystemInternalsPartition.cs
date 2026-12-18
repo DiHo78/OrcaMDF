@@ -10,8 +10,8 @@ namespace OrcaMDF.Core.MetaData.DMVs
 		private const string CACHE_KEY = "DMV_SystemInternalsPartition";
 
 		private static readonly ISchema schema = new Schema(new[]
-		    {
-		        new DataColumn("PartitionID", "bigint"),
+			{
+				new DataColumn("PartitionID", "bigint"),
 				new DataColumn("ObjectID", "int"),
 				new DataColumn("IndexID", "int"),
 				new DataColumn("PartitionNumber", "int"),
@@ -33,7 +33,7 @@ namespace OrcaMDF.Core.MetaData.DMVs
 				new DataColumn("IsDataRowFormat", "bit", true),
 				new DataColumn("IsNotVersioned", "bit", true),
 				new DataColumn("FilestreamGuid", "uniqueidentifier", true)
-		    });
+			});
 
 		public long PartitionID { get { return Field<long>("PartitionID"); } private set { this["PartitionID"] = value; } }
 		public int ObjectID { get { return Field<int>("ObjectID"); } private set { this["ObjectID"] = value; } }
@@ -72,29 +72,29 @@ namespace OrcaMDF.Core.MetaData.DMVs
 			{
 				db.ObjectCache[CACHE_KEY] = db.BaseTables.sysrowsets
 					.Select(rs => new SystemInternalsPartition
-						{
-							PartitionID = rs.rowsetid,
-							ObjectID = rs.idmajor,
-							IndexID = rs.idminor,
-							PartitionNumber = rs.numpart,
-							FilestreamFilegroupID = rs.fgidfs,
-							MaxNullBitUsed = rs.maxnullbit,
-							MaxLeafLength = rs.maxleaf,
-							MinLeafLength = rs.minleaf,
-							MaxInternalLength = rs.maxint,
-							MinInternalLength = rs.minint,
-							FilestreamGuid = rs.rsguid != null ? (Guid?)(new Guid(rs.rsguid)) : null,
-							IsOrphaned = Convert.ToBoolean(1 - rs.ownertype),
-							DroppedLobColumnState = Convert.ToByte(rs.status & 3),
-							IsUnique = Convert.ToBoolean(rs.status & 4),
-							IsReplicated = Convert.ToBoolean(rs.status & 8),
-							IsLoggedForReplication = Convert.ToBoolean(rs.status & 16),
-							AllowsNullableKeys = Convert.ToBoolean(rs.status & 64),
-							AllowRowLocks = Convert.ToBoolean(1 - (rs.status & 256) / 256),
-							AllowPageLocks = Convert.ToBoolean(1 - (rs.status & 256) / 256),
-							IsDataRowFormat = Convert.ToBoolean(rs.status & 512),
-							IsNotVersioned = Convert.ToBoolean(rs.status & 2048)
-						})
+					{
+						PartitionID = rs.rowsetid,
+						ObjectID = rs.idmajor,
+						IndexID = rs.idminor,
+						PartitionNumber = rs.numpart,
+						FilestreamFilegroupID = rs.fgidfs,
+						MaxNullBitUsed = rs.maxnullbit,
+						MaxLeafLength = rs.maxleaf,
+						MinLeafLength = rs.minleaf,
+						MaxInternalLength = rs.maxint,
+						MinInternalLength = rs.minint,
+						FilestreamGuid = rs.rsguid != null ? (Guid?)(new Guid(rs.rsguid)) : null,
+						IsOrphaned = Convert.ToBoolean(1 - rs.ownertype),
+						DroppedLobColumnState = Convert.ToByte(rs.status & 3),
+						IsUnique = Convert.ToBoolean(rs.status & 4),
+						IsReplicated = Convert.ToBoolean(rs.status & 8),
+						IsLoggedForReplication = Convert.ToBoolean(rs.status & 16),
+						AllowsNullableKeys = Convert.ToBoolean(rs.status & 64),
+						AllowRowLocks = Convert.ToBoolean(1 - (rs.status & 256) / 256),
+						AllowPageLocks = Convert.ToBoolean(1 - (rs.status & 256) / 256),
+						IsDataRowFormat = Convert.ToBoolean(rs.status & 512),
+						IsNotVersioned = Convert.ToBoolean(rs.status & 2048)
+					})
 					.ToList();
 			}
 

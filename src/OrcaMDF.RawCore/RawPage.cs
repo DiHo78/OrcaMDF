@@ -68,7 +68,7 @@ namespace OrcaMDF.RawCore
 					// Get the record type from the first byte of the record, the A status byte
 					var type = RecordTypeParser.Parse(RawBytes[entry]);
 					var recordBytes = new ArrayDelimiter<byte>(RawBytes, entry, RawBytes.Length - entry);
-					
+
 					switch (type)
 					{
 						case RecordType.Primary:

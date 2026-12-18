@@ -41,7 +41,7 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 
 		public override object GetValue(byte[] value)
 		{
-			if(!CompressionContext.UsesVardecimals)
+			if (!CompressionContext.UsesVardecimals)
 			{
 				if (value.Length != FixedLength.Value)
 					throw new ArgumentException("Invalid value length: " + value.Length);
@@ -69,12 +69,12 @@ namespace OrcaMDF.Core.Engine.SqlTypes
 				// Exponent is stored in the remaining 7 bytes of the first byte. As it's biased by 64 (ensuring we won't
 				// have to deal with negative numbers) we need to subtract the bias to get the real exponent value.
 				byte exponent = (byte)((value[0] & 127) - 64);
-				
+
 				// Mantissa is stored in the remaining bytes, in chunks of 10 bits
 				int totalBits = (value.Length - 1) * 8;
 				int mantissaChunks = (int)Math.Ceiling(totalBits / 10d);
 				var mantissaBits = new BitArray(value);
-				
+
 				// Loop each chunk, adding the value to the total mantissa value
 				decimal mantissa = 0;
 				int bitPointer = 8;

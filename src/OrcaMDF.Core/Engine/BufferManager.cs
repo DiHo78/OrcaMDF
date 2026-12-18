@@ -19,7 +19,7 @@ namespace OrcaMDF.Core.Engine
 			database = db;
 
 			// For each file, instantiate a buffer
-			foreach(var file in db.Files.Values)
+			foreach (var file in db.Files.Values)
 			{
 				buffer.Add(file.FileID, new Dictionary<int, byte[]>());
 				fileStreams.Add(file.FileID, new FileStream(file.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read));

@@ -14,6 +14,10 @@
 		Boot = 13,
 		FileHeader = 15,
 		DiffMap = 16,
-		MLMap = 17
+		MLMap = 17,
+
+		// A page pre-allocated by a bulk load, to be formatted as a real page later
+		// (Paul Randal, "Inside the Storage Engine: Anatomy of a page"). SQL Server has no name for it.
+		BulkLoadPreallocated = 20
 	}
 }

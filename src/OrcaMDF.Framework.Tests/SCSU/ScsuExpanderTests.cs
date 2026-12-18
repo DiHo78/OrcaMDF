@@ -21,5 +21,25 @@ namespace OrcaMDF.Framework.Tests.SCSU
 			Assert.AreEqual("".PadLeft(20, ' '), x.Expand(TestHelper.GetBytesFromByteString("20202020 20202020 20202020 20202020 20202020 10")));
 			Assert.AreEqual("1234567890", x.Expand(TestHelper.GetBytesFromByteString("31323334 35363738 393010")));
 		}
+
+		[Test]
+		public void Expand_AWindowDefinedByOneExpanderDoesNotChangeAnother()
+		{
+			// SD0 0x08: window 0 at 0x0400, then 'A'.
+			new ScsuExpander().Expand(new byte[] { 0x18, 0x08, 0x41 });
+
+			// 'ä' in the default window 0, then SC0.
+			Assert.AreEqual("ä", new ScsuExpander().Expand(new byte[] { 0xE4, 0x10, 0x10 }));
+		}
+
+		[Test]
+		public void Expand_StartsEveryValueInTheDefaultWindows()
+		{
+			var expander = new ScsuExpander();
+
+			// SD0 0x08 and SC1 leave window 0 redefined and window 1 active.
+			Assert.AreEqual("\u0101", expander.Expand(new byte[] { 0x18, 0x08, 0x11, 0xC1 }));
+			Assert.AreEqual("ä", expander.Expand(new byte[] { 0xE4, 0x10, 0x10 }));
+		}
 	}
 }

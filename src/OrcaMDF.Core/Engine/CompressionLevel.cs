@@ -2,8 +2,8 @@
 {
 	public enum CompressionLevel
 	{
-		None	= 0,
-		Row		= 1,
-		Page	= 2
+		None = 0,
+		Row = 1,
+		Page = 2
 	}
 }

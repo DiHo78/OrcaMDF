@@ -12,6 +12,9 @@ namespace OrcaMDF.Framework.SCSU
 		// The currently active dynamic window
 		private uint activeWindow;
 
+		// The dynamic window offsets; a value can redefine them, so each Expand starts from a copy of the defaults.
+		private uint[] dynamicOffset;
+
 		/// <summary>
 		/// (re-)define (and select) a dynamic window
 		/// A sliding window position cannot start at any Unicode value,
@@ -46,13 +49,13 @@ namespace OrcaMDF.Framework.SCSU
 				throw new IllegalInputException();
 
 			if (iOffset < ScsuConstants.GapThreshold)
-				ScsuConstants.DynamicOffset[window] = iOffset << 7;
+				dynamicOffset[window] = iOffset << 7;
 			else if (iOffset < ScsuConstants.ReservedStart)
-				ScsuConstants.DynamicOffset[window] = (iOffset << 7) + ScsuConstants.GapOffset;
+				dynamicOffset[window] = (iOffset << 7) + ScsuConstants.GapOffset;
 			else if (iOffset < ScsuConstants.FixedThreshold)
 				throw new IllegalInputException("iOffset == " + iOffset);
 			else
-				ScsuConstants.DynamicOffset[window] = ScsuConstants.FixedOffset[iOffset - ScsuConstants.FixedThreshold];
+				dynamicOffset[window] = ScsuConstants.FixedOffset[iOffset - ScsuConstants.FixedThreshold];
 
 			// Make the redefined window the active one
 			activeWindow = window;
@@ -89,7 +92,7 @@ namespace OrcaMDF.Framework.SCSU
 			uint iWindow = offset >> 13;
 
 			// Calculate the new offset
-			ScsuConstants.DynamicOffset[iWindow] = ((offset & 0x1FFF) << 7) + (1 << 16);
+			dynamicOffset[iWindow] = ((offset & 0x1FFF) << 7) + (1 << 16);
 
 			// Make the redefined window the active one
 			activeWindow = iWindow;
@@ -107,7 +110,7 @@ namespace OrcaMDF.Framework.SCSU
 		/// <returns>The index for the lastc byte processed</returns>
 		private int expandUnicode(byte[] input, int index, StringBuilder sb)
 		{
-			for( ; index < input.Length-1; index += 2 ) // Step by 2:
+			for (; index < input.Length - 1; index += 2) // Step by 2:
 			{
 				byte b = input[index];
 
@@ -125,7 +128,7 @@ namespace OrcaMDF.Framework.SCSU
 
 				if (b == ScsuConstants.UDX)
 				{
-					if( index >= input.Length - 2)
+					if (index >= input.Length - 2)
 						break; // Buffer error
 
 					defineExtendedWindow(charFromTwoBytes(input[index + 1], input[index + 2]));
@@ -202,7 +205,7 @@ namespace OrcaMDF.Framework.SCSU
 
 						// Select window pair to quote from
 						iDynamicWindow = (uint)(iStaticWindow = input[index] - ScsuConstants.SQ0);
-						index ++;
+						index++;
 
 						// Fall through
 						goto default;
@@ -223,8 +226,8 @@ namespace OrcaMDF.Framework.SCSU
 							// Use dynamic window
 							ch = input[index];
 							ch -= 0x80;                // Reduce to range 00..7F
-							ch += ScsuConstants.DynamicOffset[iDynamicWindow];
-							
+							ch += dynamicOffset[iDynamicWindow];
+
 							if (ch < (1 << 16))
 							{
 								// In Unicode range, output directly
@@ -266,7 +269,7 @@ namespace OrcaMDF.Framework.SCSU
 					case ScsuConstants.SD5:
 					case ScsuConstants.SD6:
 					case ScsuConstants.SD7:
-						index ++;
+						index++;
 						if (index >= input.Length)
 							continue;
 
@@ -321,8 +324,11 @@ namespace OrcaMDF.Framework.SCSU
 		/// <summary>
 		/// Expand a byte array containing compressed Unicode
 		/// </summary>
-		public string Expand (byte[] input)
+		public string Expand(byte[] input)
 		{
+			activeWindow = 0;
+			dynamicOffset = (uint[])ScsuConstants.DynamicOffset.Clone();
+
 			return expandSingleByte(input);
 		}
 	}

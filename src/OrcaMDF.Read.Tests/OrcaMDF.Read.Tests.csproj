@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OrcaMDF.Read/OrcaMDF.Read.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../OrcaMDF.RawCore.Tests/FixtureFormulas.cs" Link="FixtureFormulas.cs" />
+    <None Include="../../fixtures/*/OrcaFixture.mdf;../../fixtures/*/*.bak;../../fixtures/*/*.bak.gz;../../fixtures/*/metadata.json;../../fixtures/*/OrcaMultiFile*.?df;../../fixtures/*/multifile.json" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

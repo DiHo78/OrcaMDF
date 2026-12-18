@@ -10,7 +10,7 @@ namespace OrcaMDF.Core.MetaData
 	public abstract class Row
 	{
 		protected ISchema Schema;
-		
+
 		protected IDictionary<string, object> data;
 
 		public ReadOnlyCollection<DataColumn> Columns
@@ -26,7 +26,7 @@ namespace OrcaMDF.Core.MetaData
 
 		private void ensureColumnExists(string name)
 		{
-			if(!Schema.HasColumn(name))
+			if (!Schema.HasColumn(name))
 				throw new ArgumentOutOfRangeException("Column '" + name + "' does not exist.");
 		}
 
@@ -40,10 +40,10 @@ namespace OrcaMDF.Core.MetaData
 			ensureColumnExists(name);
 
 			// We need to handle nullables explicitly
-			Type t = typeof (T);
+			Type t = typeof(T);
 			Type u = Nullable.GetUnderlyingType(t);
-			
-			if(u != null)
+
+			if (u != null)
 			{
 				if (!data.ContainsKey(name) || data[name] == null)
 					return default(T);

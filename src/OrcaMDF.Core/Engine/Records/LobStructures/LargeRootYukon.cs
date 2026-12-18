@@ -33,9 +33,9 @@ namespace OrcaMDF.Core.Engine.Records.LobStructures
 			: base(database)
 		{
 			short type = BitConverter.ToInt16(bytes, 8);
-			if(type != (short)LobStructureType.LARGE_ROOT_YUKON)
+			if (type != (short)LobStructureType.LARGE_ROOT_YUKON)
 				throw new ArgumentException("Invalid byte structure. Expected LARGE_ROOT_YUKON, found " + type);
-			
+
 			BlobID = BitConverter.ToInt64(bytes, 0);
 			MaxLinks = BitConverter.ToInt16(bytes, 10);
 			CurLinks = BitConverter.ToInt16(bytes, 12);
@@ -43,7 +43,7 @@ namespace OrcaMDF.Core.Engine.Records.LobStructures
 			DataSlotPointers = new LobSlotPointer[CurLinks];
 
 			short offset = 20;
-			for(short i=0; i<CurLinks; i++)
+			for (short i = 0; i < CurLinks; i++)
 			{
 				DataSlotPointers[i] = new LobSlotPointer(bytes.Skip(offset).Take(12).ToArray());
 				offset += 12;
@@ -54,7 +54,7 @@ namespace OrcaMDF.Core.Engine.Records.LobStructures
 		{
 			var result = new List<byte>();
 
-			foreach(var lobSlot in DataSlotPointers)
+			foreach (var lobSlot in DataSlotPointers)
 			{
 				var textPage = Database.GetTextMixPage(lobSlot.PagePointer);
 				var lobRecord = textPage.Records[lobSlot.SlotID];

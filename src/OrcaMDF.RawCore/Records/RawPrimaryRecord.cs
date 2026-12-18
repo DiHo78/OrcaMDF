@@ -35,10 +35,10 @@ namespace OrcaMDF.RawCore.Records
 			if (HasVariableLengthColumns)
 			{
 				int endOfNullBitmapPointer = 4 + FixedLengthSize + 2 + NullBitmapRawBytes.Count;
-				
+
 				// Number of pointers
 				NumberOfVariableLengthOffsetArrayEntries = BitConverter.ToInt16(bytes.SourceArray, bytes.Offset + endOfNullBitmapPointer);
-				
+
 				// Pointers
 				VariableLengthOffsetArray = new List<short>();
 				for (int i = 0; i < NumberOfVariableLengthOffsetArrayEntries; i++)
@@ -51,8 +51,10 @@ namespace OrcaMDF.RawCore.Records
 				VariableLengthOffsetValues = new List<ArrayDelimiter<byte>>();
 				foreach (short entry in VariableLengthOffsetArray)
 				{
-					VariableLengthOffsetValues.Add(new ArrayDelimiter<byte>(bytes.SourceArray, bytes.Offset + previousPointer, entry - previousPointer));
-					previousPointer = entry;
+					// The high bit marks a complex column, e.g. a LOB pointer; the other bits are the end offset.
+					int end = entry & 0x7FFF;
+					VariableLengthOffsetValues.Add(new ArrayDelimiter<byte>(bytes.SourceArray, bytes.Offset + previousPointer, end - previousPointer));
+					previousPointer = end;
 				}
 			}
 		}
